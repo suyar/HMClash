@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -38,6 +39,75 @@ void main() {
   });
 
   test(
+    'VPN can attach after an absent extension without reporting a stop',
+    () async {
+      var stops = 0;
+      var closes = 0;
+      final vpn = HarmonyVpn((_) {}, () => stops++);
+      final input = StreamController<Uint8List>();
+      addTearDown(input.close);
+      addTearDown(vpn.detach);
+      expect(
+        await vpn.handshake((
+          bytes: const Stream<Uint8List>.empty(),
+          write: (_) => fail('Unexpected write'),
+          close: () => closes++,
+        )),
+        isFalse,
+      );
+      expect(closes, 1);
+      expect(vpn.active, isFalse);
+      final joined = vpn.handshake((
+        bytes: input.stream,
+        write: (_) => fail('Unexpected write'),
+        close: () => closes++,
+      ));
+      input.add(utf8.encode('ready '));
+      input.add(utf8.encode('true\n'));
+      expect(await joined, isTrue);
+      vpn.detach();
+      expect(vpn.active, isFalse);
+      expect(stops, 0);
+      expect(closes, 2);
+    },
+  );
+
+  test('a delayed close cannot cancel a replacement VPN connection', () async {
+    var stops = 0;
+    final vpn = HarmonyVpn((_) {}, () => stops++);
+    final first = StreamController<Uint8List>();
+    final second = StreamController<Uint8List>();
+    addTearDown(first.close);
+    addTearDown(second.close);
+    addTearDown(vpn.detach);
+    Future<bool> attach(StreamController<Uint8List> source) {
+      final ready = vpn.handshake((
+        bytes: source.stream,
+        write: (_) {},
+        close: () {},
+      ));
+      source.add(utf8.encode('ready true\n'));
+      return ready;
+    }
+
+    expect(await attach(first), isTrue);
+    vpn.detach();
+    expect(await attach(second), isTrue);
+    final reply = vpn.invoke(
+      const CoreMethodCall(id: '1', method: CoreMethod.coreInitialized),
+    );
+    first.add(utf8.encode('1 {"result":false}\n'));
+    await first.close();
+    expect(stops, 0);
+    expect(vpn.active, isTrue);
+    second.add(utf8.encode('1 {"result":true}\n'));
+    expect(jsonDecode(utf8.decode(await reply)), {'result': true});
+    await second.close();
+    expect(stops, 1);
+    expect(vpn.active, isFalse);
+  });
+
+  test(
     'VPN IPC matches split, reversed replies, events and service loss',
     () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -53,7 +123,11 @@ void main() {
         stopped.complete,
       );
       addTearDown(vpn.detach);
-      final joined = vpn.handshake(client);
+      final joined = vpn.handshake((
+        bytes: client,
+        write: client.write,
+        close: client.destroy,
+      ));
       remote.write('ready true\n');
       expect(await joined, isTrue);
       Future<String> send(String id) async {

@@ -15,7 +15,7 @@
 ## 项目进展
 
 HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线为 [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5)。
-[HMClash v0.9.5 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
+[HMClash v0.9.5 修订版 2 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+2)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
 
 `com.follow.hmclash` 已在华为 Mate X5（HarmonyOS 7.0，API 26）上通过启动和核心响应检查。
 当前版本的测试结果与待验证项见[真机验证记录](harmony/VALIDATION.md)。
@@ -61,7 +61,7 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 克隆 HMClash 发布标签。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
 
 ```powershell
-git clone -c core.autocrlf=false --branch hmclash/v0.9.5 https://github.com/suyar/HMClash.git HMClash
+git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2 https://github.com/suyar/HMClash.git HMClash
 Set-Location HMClash
 ```
 
