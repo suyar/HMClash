@@ -104,7 +104,12 @@ hdc shell 'ping -c 1 -W 1 developer.huawei.com'
 
 更新内置文件时，核对 MetaCubeX 的 latest 发布文件 SHA-256 和 release 分支同名文件的 Git 对象，更新 `harmony/release.json` 中的 geo 提交和四个哈希。构建缓存与 HAP 内容均须通过校验。升级只替换与原装库大小和哈希完全一致的数据库。曾安装精简版测试包并沿用该版默认源的设备会一次性迁回完整 GEOIP。其他设备保留自选地址。若上游更新原装文件，复核旧库识别条件并将迁移样本与新库分开测试。运行 `python harmony/test_host.py test/plugins/harmony_geo_test.dart test/models/config_test.dart`。同时核对真机运行配置与四个沙箱文件，验证当前配置引用的分类存在。
 
-1. 运行 `python harmony/release.py compare`。它只抓取正式版到独立引用，输出 .build/upstream.diffstat。若原标签指向变化，停止自动升级并核对来源。
-2. 在新标签的独立分支重放本仓库的平台修改，保留旧分支。核对 Flutter 约束、Go 协议和子模块、Rust ABI、数据库迁移、语言资源、平台分支与入口变化。按新版本重建覆盖清单。
+## 合并上游正式版
+
+`ohos` 是默认分支，长期维护鸿蒙适配。此后的鸿蒙版本都从 `ohos` 发版。`main` 仅跟踪 FlClash 上游主分支。
+
+1. 确认工作区干净，切换到 `ohos` 并执行 `git pull --ff-only origin ohos`。运行 `python harmony/release.py compare`。它只抓取正式版到独立引用，输出 .build/upstream.diffstat。若原标签指向变化，停止自动升级并核对来源。
+2. 从 FlClash 官方仓库获取正式标签 `v<版本>`，核对其提交与比较结果一致。在 `ohos` 执行 `git merge --no-ff v<版本>`，解决冲突并保留鸿蒙适配。核对 Flutter 约束、Go 协议和子模块、Rust ABI、数据库迁移、语言资源、平台分支与入口变化。按新版本重建覆盖清单。
 3. 用新版本更新 release.json、应用版本与构建号。运行所有阶段，保留新旧版本对比、设备环境和失败记录。工作流技能为 `$harmony-release`。
 4. 每次执行 index 都会从 `harmony/reviews.json` 和上游文件哈希重建 `.build/review.csv`。只在读完源文件后登记哈希、行为和待测边界。pending 是未登记文件，含二进制资源。changed 和 removed 分别表示内容改变和原路径消失。reviewed 仅表示源文件复核，单独执行交互验证。
+5. 发布前执行 `python harmony/release.py verify` 和 `git merge-base --is-ancestor v<版本> ohos`。从通过验证的同一个 `ohos` 提交构建并打标签。首版用 `hmclash/v<版本>`，同版本修订用 `hmclash/v<版本>+<修订号>`，保留已有标签。

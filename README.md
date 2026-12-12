@@ -58,7 +58,7 @@ The first build needs network access for GitHub submodules, Flutter OH on GitCod
 
 If your Git checkout already contains `harmony/build.py`, open the repository root and skip to step 2.
 
-Clone the HMClash release tag. The build also needs the upstream `v0.9.5` tag and both Git submodules.
+HarmonyOS development and releases use the default branch `ohos`. The `main` branch tracks upstream FlClash. To reproduce the published build, clone the release tag below. To work on the latest HarmonyOS changes, replace `hmclash/v0.9.5+2` with `ohos`. The build also needs the upstream `v0.9.5` tag and both Git submodules.
 
 ```powershell
 git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2 https://github.com/suyar/HMClash.git HMClash

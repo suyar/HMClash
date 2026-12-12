@@ -58,7 +58,7 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 
 已有包含 `harmony/build.py` 的 Git 工作区时，进入仓库根目录，直接执行第 2 步。
 
-克隆 HMClash 发布标签。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
+鸿蒙开发和发版统一使用默认分支 `ohos`，`main` 跟踪 FlClash 上游主分支。复现已发布版本时，按下方命令克隆发布标签。开发鸿蒙版时，将命令中的 `hmclash/v0.9.5+2` 换成 `ohos`。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
 
 ```powershell
 git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2 https://github.com/suyar/HMClash.git HMClash
