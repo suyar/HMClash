@@ -1,0 +1,17 @@
+{
+  "lib/views/navigation.dart": {
+    "sha256": "8396c86c91f1dbe244b8776cdfab0dc9b4eb7ee2bd99d1197abb096b1a3b8157",
+    "summary": "7 个导航入口，代理取决于分组，捕获时请求进入移动导航，日志取决于 openLogs。真机已访问七个入口。",
+    "remaining": "补测捕获期间的导航顺序和关闭捕获后的返回栈。"
+  },
+  "core/tun/tun.go": {
+    "sha256": "56730e52a6240bdc5667d2b8561707f1dd6176ed07dc0c67e51f00a3f4b7660d",
+    "summary": "解析协议栈、CIDR、DNS 与拥塞控制，复制系统文件描述符交给 sing_tun，原描述符由 Start 释放。鸿蒙由系统扩展接管路由。",
+    "remaining": "补测其他协议栈、双栈、异常地址、描述符不足时的关闭路径。"
+  },
+  "core/lifecycle.go": {
+    "sha256": "420670be5f6c50b62eab085cdc178d20d00d03d4fab1ef16213b13ab32cd78a2",
+    "summary": "初始化目录，串行更新监听器、解析器与路由代次。鸿蒙避免桌面 TUN 重建。关闭核心停止日志、更新器和执行器并回收内存。",
+    "remaining": "补测监听器热切换、内存压力、退出与更新任务并发。"
+  }
+}

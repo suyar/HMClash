@@ -1,12 +1,23 @@
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
+#[cfg(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    test
+))]
 mod command;
-#[cfg(any(target_os = "linux", all(test, unix)))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), all(test, unix)))]
+#[cfg_attr(
+    not(all(target_os = "linux", not(target_env = "ohos"))),
+    allow(dead_code)
+)]
 mod linux;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod macos;
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[cfg(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+))]
 mod pac;
 #[cfg(windows)]
 mod windows;
@@ -17,7 +28,11 @@ const PROXY_HOST: &str = "127.0.0.1";
 
 /// WinINet's entry for hosts without a dot, kept in a list that may come from
 /// Windows; networksetup and the Linux settings would take it for a host.
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
+#[cfg(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    test
+))]
 fn without_wininet_local(bypass_domain: &[String]) -> Vec<&str> {
     bypass_domain
         .iter()
@@ -66,9 +81,13 @@ pub fn stop() -> bool {
     platform::stop()
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[cfg(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+))]
 mod platform {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     pub use super::linux::{start, stop};
     #[cfg(target_os = "macos")]
     pub use super::macos::{start, stop};
@@ -77,7 +96,11 @@ mod platform {
     pub use super::windows::{start, stop};
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 mod platform {
     pub fn serve_pac(_script: String) -> Option<String> {
         None

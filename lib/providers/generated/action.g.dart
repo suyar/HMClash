@@ -40,7 +40,7 @@ final class CommonActionProvider extends $NotifierProvider<CommonAction, void> {
   }
 }
 
-String _$commonActionHash() => r'9b8a6a87a040b13983c2ca40d24145cbc7ad44dc';
+String _$commonActionHash() => r'f921357830d79628c763059037e78e1e0a3b11a3';
 
 abstract class _$CommonAction extends $Notifier<void> {
   void build();
@@ -91,7 +91,7 @@ final class SetupActionProvider extends $NotifierProvider<SetupAction, void> {
   }
 }
 
-String _$setupActionHash() => r'67c667b7b146d0cf98da50f0b0b77d75d5f5c2f2';
+String _$setupActionHash() => r'ad4b853a903fc13d20cdf67ec151b7a5ae52aaf5';
 
 abstract class _$SetupAction extends $Notifier<void> {
   void build();
@@ -679,6 +679,59 @@ abstract class _$IconSetsAction extends $Notifier<void> {
   }
 }
 
+@ProviderFor(ActiveGeoLinks)
+final activeGeoLinksProvider = ActiveGeoLinksProvider._();
+
+final class ActiveGeoLinksProvider
+    extends $NotifierProvider<ActiveGeoLinks, Map<GeoResource, String>> {
+  ActiveGeoLinksProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'activeGeoLinksProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$activeGeoLinksHash();
+
+  @$internal
+  @override
+  ActiveGeoLinks create() => ActiveGeoLinks();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Map<GeoResource, String> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Map<GeoResource, String>>(value),
+    );
+  }
+}
+
+String _$activeGeoLinksHash() => r'74173b4f653dd43d59505a621ff55a549aa3eb02';
+
+abstract class _$ActiveGeoLinks extends $Notifier<Map<GeoResource, String>> {
+  Map<GeoResource, String> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<Map<GeoResource, String>, Map<GeoResource, String>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<Map<GeoResource, String>, Map<GeoResource, String>>,
+              Map<GeoResource, String>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 @ProviderFor(GeoResourceAction)
 final geoResourceActionProvider = GeoResourceActionProvider._();
 
@@ -711,7 +764,7 @@ final class GeoResourceActionProvider
   }
 }
 
-String _$geoResourceActionHash() => r'4f458c4fef46e8fd345d92fdbe0109f2a82f3c86';
+String _$geoResourceActionHash() => r'c4375f609c41113821a7f388a8a323d3ba9e292e';
 
 abstract class _$GeoResourceAction extends $Notifier<void> {
   void build();

@@ -1,22 +1,29 @@
 #[cfg(any(windows, test))]
 #[cfg_attr(not(windows), allow(dead_code))]
 mod entries;
-#[cfg(any(target_os = "linux", all(test, unix)))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), all(test, unix)))]
+#[cfg_attr(
+    not(all(target_os = "linux", not(target_env = "ohos"))),
+    allow(dead_code)
+)]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 use linux as platform;
 #[cfg(target_os = "macos")]
 use macos as platform;
 #[cfg(windows)]
 use windows as platform;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 mod platform {
     pub fn autostart_enabled(_id: &str, _executable: &str) -> bool {
         false

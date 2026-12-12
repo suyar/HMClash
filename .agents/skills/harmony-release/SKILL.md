@@ -1,0 +1,18 @@
+---
+name: harmony-release
+description: Use when porting, comparing or validating an upstream FlClash release for HMClash on HarmonyOS, including real-device regression checks and release upgrades.
+---
+
+Read AGENTS.md, harmony/PLAN.md and harmony/release.json. Keep the upstream Git tag and both gitlinks intact. Use the original FlClash sources, Huawei SDK declarations and actual hardware. Exclude other app ports and neighboring checkouts as references.
+
+Run `python harmony/release.py verify`, `index` and `compare` from the repository root. The index reads every pinned blob. Use its platform and interaction line numbers as leads. Track manual review and device evidence separately. Compare uses the upstream latest stable release and writes .build/upstream.diffstat without merging or advancing the baseline.
+
+For a new tag, verify the release commit and inspect changed protocols, Flutter and Dart constraints, submodule revisions, asset generation, storage migrations, Android service behavior and UI entry points. Carry the Harmony changes on a distinct local branch based on that tag. Resolve overlays in harmony/prepare.py against their original files. Preserve the previous branch and uncommitted work. Update the lock and AppScope only for the candidate. Keep the original release history separate from Harmony build evidence.
+
+Use the SDK selected by DEVECO_SDK_HOME. Run `python harmony/build.py` for a clean native rebuild and `python harmony/test_host.py` for the host suite. Scope iterations to affected tests. Keep signing confined to .build/app/ohos. For a provisioned device use `python harmony/build.py --signed --ipc-test` then `python harmony/device.py --require-ipc`. Never install over another bundle or uninstall to fix a signing mismatch. Default builds use SAFE_MODE. Only run the listener and VPN variants on hardware as described in harmony/PLAN.md. A running PID does not prove a rendered app, proxy traffic, or VPN.
+
+Check .build/review.csv for changed or removed source paths. Record reviewed source hashes, behavior and open cases in harmony/reviews.json. Run `python harmony/test_release.py`. When authorized for physical VPN tests, use the two-policy procedure in harmony/PLAN.md, check each filtered log with harmony/traffic.py and independently verify cleanup. Remove the traffic probe from the installed build.
+
+For changes to profile merging, geo resources or core loaders, follow the database regression procedure in harmony/PLAN.md. Check both loader error formats and partial subscription URLs. Use the signed `--geo-test` build in an isolated sandbox and restore the regular development HAP afterwards.
+
+Verify each affected route and transition on hardware with isolated fixtures. Check hot and cold launch, data persistence, permission refusal, network changes, service revoke, rapid start/stop, orientation and fold changes. Keep device identifiers, secrets, profiles and screenshots containing private information out of Git. Record unresolved differences, exact test outcomes and the active version in harmony/VALIDATION.md before advancing a release. Do not publish from this workflow.

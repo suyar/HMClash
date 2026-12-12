@@ -8,6 +8,7 @@ import 'package:fl_clash/common/system_dns.dart';
 import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/harmony.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:prism_ui/banner.dart';
@@ -36,6 +37,12 @@ class System {
 
   bool get isMacOS => Platform.isMacOS;
 
+  bool get isHarmony => Platform.operatingSystem == 'ohos';
+
+  String get appDisplayName => isHarmony ? HarmonyHost.appName : appName;
+
+  bool get usesMobileCore => isAndroid || isHarmony;
+
   bool get isAndroid => Platform.isAndroid;
 
   bool get isLinux => Platform.isLinux;
@@ -45,6 +52,7 @@ class System {
   /// The OS major version: the API level on Android, the macOS major
   /// version, 10 on Windows 10 and 11 alike, and 0 elsewhere.
   Future<int> init() async {
+    if (isHarmony) return HarmonyHost.field<int>('api');
     if (isAndroid) {
       final info = await app!.getDeviceInfo();
       _isTV = info.isTelevision;
@@ -248,11 +256,15 @@ class System {
   }
 
   Future<void> back() async {
+    if (isHarmony) {
+      await HarmonyHost.channel.invokeMethod<void>('background');
+      return;
+    }
     await app?.moveTaskToBack();
   }
 
   Future<void> exit() async {
-    if (system.isAndroid) {
+    if (usesMobileCore) {
       await SystemNavigator.pop();
     }
   }

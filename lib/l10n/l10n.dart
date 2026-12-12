@@ -2646,6 +2646,54 @@ abstract class AppLocalizations {
   /// **'Bypass domains apply only while the system proxy is on.'**
   String get bypassDomainDesc;
 
+  /// No description provided for @geoSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Database source'**
+  String get geoSource;
+
+  /// No description provided for @geoSourceFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow FlClash'**
+  String get geoSourceFollow;
+
+  /// No description provided for @geoSourceSubscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer subscription'**
+  String get geoSourceSubscription;
+
+  /// No description provided for @geoSourceCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom sources'**
+  String get geoSourceCustom;
+
+  /// No description provided for @geoSourceFollowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the global FlClash URLs'**
+  String get geoSourceFollowHint;
+
+  /// No description provided for @geoSourceSubscriptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use subscription URLs where provided and global URLs for the rest'**
+  String get geoSourceSubscriptionHint;
+
+  /// No description provided for @geoSourceCustomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a database below to set its download URL'**
+  String get geoSourceCustomHint;
+
+  /// No description provided for @harmonyVpnLimits.
+  ///
+  /// In en, this message translates to:
+  /// **'This HarmonyOS build routes traffic through the VPN. System proxy, bypass domains and app bypass are unavailable. MTU is limited to 1500 bytes.'**
+  String get harmonyVpnLimits;
+
   /// No description provided for @bypassLocalWindowsOnly.
   ///
   /// In en, this message translates to:

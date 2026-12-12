@@ -1363,6 +1363,33 @@ class AppLocalizationsRu extends AppLocalizations {
       'Исключённые домены действуют только при включённом системном прокси.';
 
   @override
+  String get geoSource => 'Источник баз данных';
+
+  @override
+  String get geoSourceFollow => 'Как в FlClash';
+
+  @override
+  String get geoSourceSubscription => 'Приоритет подписки';
+
+  @override
+  String get geoSourceCustom => 'Свой источник';
+
+  @override
+  String get geoSourceFollowHint => 'Использовать общие адреса FlClash';
+
+  @override
+  String get geoSourceSubscriptionHint =>
+      'Использовать адреса из подписки, а для остальных баз — общие адреса';
+
+  @override
+  String get geoSourceCustomHint =>
+      'Нажмите на базу данных, чтобы указать адрес загрузки';
+
+  @override
+  String get harmonyVpnLimits =>
+      'В этой версии для HarmonyOS трафик идёт через VPN. Системный прокси, исключение доменов и обход VPN для приложений недоступны. Максимальный MTU — 1500 байт.';
+
+  @override
   String get bypassLocalWindowsOnly => 'Только Windows: имена хостов без точки';
 
   @override

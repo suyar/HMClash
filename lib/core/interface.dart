@@ -299,8 +299,11 @@ abstract class CoreHandlerInterface {
     }, arguments: {'name': name, 'url': url});
   }
 
-  Future<void> updateGeoData(String type) {
-    return _command(CoreMethod.geoUpdate, arguments: {'type': type});
+  Future<void> updateGeoData(String type, {String? url}) {
+    return _command(
+      CoreMethod.geoUpdate,
+      arguments: {'type': type, 'url': ?url},
+    );
   }
 
   Future<Traffic> getTraffic(bool onlyProxy) {

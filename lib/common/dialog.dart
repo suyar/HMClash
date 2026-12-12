@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/harmony.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -284,7 +285,8 @@ class Dialogs {
     if (res != true) {
       return;
     }
-    unawaited(launchUrl(Uri.parse(url)));
+    final uri = Uri.parse(url);
+    unawaited(system.isHarmony ? HarmonyHost.openUrl(uri) : launchUrl(uri));
   }
 }
 

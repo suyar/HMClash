@@ -9,6 +9,8 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/manager/manager.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/ui.dart';
@@ -70,7 +72,15 @@ class ApplicationState extends ConsumerState<Application> {
     super.initState();
     SystemNavigator.setFrameworkHandlesBack(true);
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
+      if (system.isHarmony && globalState.navigatorKey.currentContext == null) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || globalState.navigatorKey.currentContext == null) return;
+      }
       if (globalState.navigatorKey.currentContext != null) {
+        if (system.isHarmony &&
+            (safeModeBuild || HarmonyHost.loopbackTest || HarmonyVpn.enabled)) {
+          unawaited(HarmonyHost.verifyStartup());
+        }
         await bootstrap.attach();
       } else {
         exit(0);
@@ -133,7 +143,7 @@ class ApplicationState extends ConsumerState<Application> {
     if (_preHasVpn == hasVpn) {
       ref.read(routeTrackerProvider.notifier).bumpHostEpoch();
       // Android's NetworkObserver tells the Core about a new network itself.
-      if (system.isDesktop) {
+      if (system.isDesktop || system.isHarmony) {
         debouncer.call(
           FunctionTag.networkChange,
           ref.read(coreActionProvider.notifier).reportNetworkChange,
@@ -170,7 +180,7 @@ class ApplicationState extends ConsumerState<Application> {
               child: child!,
             );
           },
-          title: appName,
+          title: system.appDisplayName,
           locale: getLocaleForString(locale),
           supportedLocales: AppLocalizations.supportedLocales,
           themeMode: themeProps.themeMode,

@@ -1377,6 +1377,33 @@ class AppLocalizationsEs extends AppLocalizations {
       'Los dominios excluidos solo se aplican mientras el proxy del sistema esté activado.';
 
   @override
+  String get geoSource => 'Origen de las bases de datos';
+
+  @override
+  String get geoSourceFollow => 'Seguir FlClash';
+
+  @override
+  String get geoSourceSubscription => 'Preferir suscripción';
+
+  @override
+  String get geoSourceCustom => 'Personalizado';
+
+  @override
+  String get geoSourceFollowHint => 'Usar las URL globales de FlClash';
+
+  @override
+  String get geoSourceSubscriptionHint =>
+      'Usar las URL de la suscripción y las globales para las que falten';
+
+  @override
+  String get geoSourceCustomHint =>
+      'Toca una base de datos para cambiar su URL de descarga';
+
+  @override
+  String get harmonyVpnLimits =>
+      'Esta versión para HarmonyOS dirige el tráfico por la VPN. El proxy del sistema y las exclusiones de dominios y aplicaciones no están disponibles. La MTU máxima es de 1500 bytes.';
+
+  @override
   String get bypassLocalWindowsOnly =>
       'Solo Windows: nombres de host sin punto';
 

@@ -1362,6 +1362,33 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bypass domains apply only while the system proxy is on.';
 
   @override
+  String get geoSource => 'Database source';
+
+  @override
+  String get geoSourceFollow => 'Follow FlClash';
+
+  @override
+  String get geoSourceSubscription => 'Prefer subscription';
+
+  @override
+  String get geoSourceCustom => 'Custom sources';
+
+  @override
+  String get geoSourceFollowHint => 'Use the global FlClash URLs';
+
+  @override
+  String get geoSourceSubscriptionHint =>
+      'Use subscription URLs where provided and global URLs for the rest';
+
+  @override
+  String get geoSourceCustomHint =>
+      'Tap a database below to set its download URL';
+
+  @override
+  String get harmonyVpnLimits =>
+      'This HarmonyOS build routes traffic through the VPN. System proxy, bypass domains and app bypass are unavailable. MTU is limited to 1500 bytes.';
+
+  @override
   String get bypassLocalWindowsOnly => 'Windows only: host names without a dot';
 
   @override

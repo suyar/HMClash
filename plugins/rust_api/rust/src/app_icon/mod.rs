@@ -1,5 +1,8 @@
-#[cfg(any(target_os = "linux", test))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), test))]
+#[cfg_attr(
+    not(all(target_os = "linux", not(target_env = "ohos"))),
+    allow(dead_code)
+)]
 mod linux;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -124,14 +127,18 @@ fn stem(path: &Path) -> String {
     format!("{hash:016x}")
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 use linux as platform;
 #[cfg(target_os = "macos")]
 use macos as platform;
 #[cfg(windows)]
 use windows as platform;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 mod platform {
     use super::Owner;
     use std::path::Path;

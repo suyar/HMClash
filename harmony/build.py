@@ -1,0 +1,184 @@
+"""Build a development HAP with a pinned Flutter OH SDK and the DevEco NDK."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import urllib.request
+import zipfile
+
+from prepare import BUILD, ROOT, prepare_dns
+from release import LOCK, git, verify
+from stage import APP, stage
+
+SDK = BUILD / 'flutter'
+LIBS = ROOT / 'ohos/entry/libs/arm64-v8a'
+RUST_TARGET = 'aarch64-unknown-linux-ohos'
+
+
+def run(*command, cwd=ROOT, env=None):
+    subprocess.run(command, cwd=cwd, env=env, check=True)
+
+
+def setup():
+    verify()
+    flutter = LOCK['flutter']
+    if not SDK.exists():
+        run('git', 'clone', '--depth', '1', '--branch', flutter['tag'], flutter['repository'], SDK)
+    if git('rev-parse', 'HEAD', repo=SDK).decode().strip() != flutter['commit']:
+        raise RuntimeError('Flutter OH revision mismatch')
+    if not os.environ.get('DEVECO_SDK_HOME'):
+        raise RuntimeError('Set DEVECO_SDK_HOME to the sdk directory of DevEco Studio')
+    sdk = Path(os.environ['DEVECO_SDK_HOME'])
+    ide = sdk.parent
+    native = sdk / 'default/openharmony/native'
+    if not (native / 'llvm/bin/clang.exe').is_file():
+        raise RuntimeError('Missing Windows HarmonyOS Native SDK')
+    os.environ['JAVA_HOME'] = str(ide / 'jbr')
+    paths = [SDK / 'bin', ide / 'tools/node', ide / 'tools/ohpm/bin',
+             ide / 'tools/hvigor/bin', sdk / 'default/openharmony/toolchains', ide / 'jbr/bin']
+    os.environ['PATH'] = os.pathsep.join([*map(str, paths), os.environ['PATH']])
+    os.environ['FLUTTER_SUPPRESS_ANALYTICS'] = 'true'
+    run('flutter.bat', '--version')
+    return native
+
+
+def build_native(native):
+    if subprocess.check_output(['go', 'env', 'GOVERSION'], text=True, cwd=ROOT / 'core').strip() != LOCK['goVersion']:
+        raise RuntimeError('Review the arm64 runtime overlay before changing Go versions')
+    LIBS.mkdir(parents=True, exist_ok=True)
+    llvm = native / 'llvm/bin'
+    clang = llvm / 'clang.exe'
+    flags = ['--target=aarch64-linux-ohos', '--sysroot=' + (native / 'sysroot').as_posix()]
+    prepare_dns()
+    go_env = dict(os.environ, GOOS='linux', GOARCH='arm64', CGO_ENABLED='1',
+                  CC=subprocess.list2cmdline([clang.as_posix(), *flags]),
+                  CGO_CFLAGS=subprocess.list2cmdline(['-I' + (SDK / 'bin/cache/dart-sdk/include').as_posix(),
+                                                      '-D__MUSL__', '-O2']))
+    run('go', 'build', '-overlay=' + str(BUILD / 'go-overlay.json'), '-trimpath',
+        '-tags=ohos,with_gvisor,netgo', '-buildmode=c-shared',
+        '-ldflags=-s -w -extldflags=-Wl,-soname,libhmcore.so',
+        '-o', LIBS / 'libhmcore.so', '../harmony/native/bridge.go', '../harmony/native/vpn.go',
+        cwd=ROOT / 'core', env=go_env)
+    check_tls(native)
+    run(clang, *flags, '-fPIC', '-shared', '-O2', '-Wl,-z,defs', '-Wl,-soname,libhmvpn.so',
+        ROOT / 'harmony/native/vpn.c', '-L' + str(LIBS), '-lhmcore', '-lace_napi.z',
+        '-o', LIBS / 'libhmvpn.so')
+    inc = Path(subprocess.check_output([clang, '-print-resource-dir'], text=True).strip()) / 'include'
+    rust_flags = ['-Clink-arg=' + arg for arg in flags]
+    c_flags = [*flags, '-D__MUSL__']
+    for directory, alias in [(Path.home(), '/home/builder'), (ROOT, '/project')]:
+        for prefix in dict.fromkeys((str(directory), directory.as_posix())):
+            rust_flags.append(f'--remap-path-prefix={prefix}={alias}')
+            c_flags.append(f'-ffile-prefix-map={prefix}={alias}')
+    rust_env = dict(os.environ, LIBCLANG_PATH=str(llvm),
+                    CC_aarch64_unknown_linux_ohos=str(clang),
+                    AR_aarch64_unknown_linux_ohos=str(llvm / 'llvm-ar.exe'),
+                    CFLAGS_aarch64_unknown_linux_ohos=subprocess.list2cmdline(c_flags),
+                    BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_ohos=subprocess.list2cmdline(
+                        [*flags, '-D__MUSL__', '-isystem', inc.as_posix()]),
+                    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=str(clang),
+                    CARGO_ENCODED_RUSTFLAGS='\x1f'.join(rust_flags))
+    crate = ROOT / 'plugins/rust_api/rust'
+    run('cargo', 'build', '--locked', '--release', '--target', RUST_TARGET, cwd=crate, env=rust_env)
+    shutil.copy2(crate / 'target' / RUST_TARGET / 'release/librust_api.so', LIBS)
+    sqlite = LOCK['sqlite']
+    archive = BUILD / 'sqlite.zip'
+    if not archive.exists():
+        with urllib.request.urlopen(sqlite['url'], timeout=90) as response:
+            archive.write_bytes(response.read())
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != sqlite['sha256']:
+        raise RuntimeError('SQLite source archive checksum mismatch')
+    with zipfile.ZipFile(archive) as z:
+        source, = [entry for entry in z.namelist() if entry.endswith('/sqlite3.c')]
+        (BUILD / 'sqlite3.c').write_bytes(z.read(source))
+    run(clang, *flags, '-fPIC', '-O2', '-shared', '-DSQLITE_ENABLE_FTS5',
+        '-DSQLITE_ENABLE_RTREE', '-DSQLITE_ENABLE_MATH_FUNCTIONS', '-DSQLITE_THREADSAFE=1',
+        '-Wl,-soname,libsqlite3.so', BUILD / 'sqlite3.c', '-o', LIBS / 'libsqlite3.so')
+
+
+def check_tls(native):
+    relocations = subprocess.check_output(
+        [native / 'llvm/bin/llvm-readelf.exe', '-r', LIBS / 'libhmcore.so'], text=True)
+    if 'R_AARCH64_TLS_TPREL' in relocations or 'R_AARCH64_TLSDESC' not in relocations:
+        raise RuntimeError('Unexpected TLS model. HarmonyOS dlopen rejects initial-exec TLS')
+
+
+def check_hap(path, release=False):
+    with zipfile.ZipFile(path) as z:
+        app = json.loads(z.read('pack.info'))['summary']['app']
+        if app['bundleName'] != LOCK['bundle']:
+            raise RuntimeError('Refuse unexpected bundle name')
+        for layer, asset in [('foreground', 'icon'), ('background', 'hm_background')]:
+            icon = (ROOT / f'ohos/AppScope/resources/base/media/{layer}.png').read_bytes()
+            if z.read(f'resources/base/media/{layer}.png') != icon or \
+                    z.read(f'resources/rawfile/flutter_assets/assets/images/{asset}.png') != icon:
+                raise RuntimeError('Unexpected HMClash icon layer: ' + layer)
+        if app['version'] != {'name': LOCK['tag'][1:], 'code': LOCK['versionCode']}:
+            raise RuntimeError('HAP version differs from the release lock')
+        libraries = ['libhmcore.so', 'libhmvpn.so', 'libflutter.so', 'librust_api.so', 'libsqlite3.so']
+        if release:
+            libraries.append('libapp.so')
+        for name in libraries:
+            data = z.read('libs/arm64-v8a/' + name)
+            if data[:4] != b'\x7fELF' or data[18:20] != b'\xb7\0':
+                raise RuntimeError('Unexpected ABI: ' + name)
+        kernel = 'resources/rawfile/flutter_assets/kernel_blob.bin'
+        if release:
+            if kernel in z.namelist() or json.loads(z.read('module.json'))['app'].get('debug'):
+                raise RuntimeError('Unexpected debug content in release HAP')
+        elif not z.getinfo(kernel).file_size:
+            raise RuntimeError('Missing Flutter debug kernel')
+        for name, source in LOCK['geo']['files'].items():
+            geo = z.read('resources/rawfile/flutter_assets/assets/data/' + name)
+            if hashlib.sha256(geo).hexdigest() != source['sha256']:
+                raise RuntimeError(f'Unexpected {name} database in HAP')
+        bad = z.testzip()
+        if bad:
+            raise RuntimeError('Corrupt HAP entry ' + bad)
+    print(path, app, hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--reuse-native', action='store_true')
+    parser.add_argument('--signed', action='store_true')
+    parser.add_argument('--ipc-test', action='store_true')
+    parser.add_argument('--traffic-test', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--release', action='store_true',
+                      help='Build an ARM64 AOT HAP with VPN support and no test modes')
+    mode.add_argument('--geo-test', action='store_true',
+                      help='Run only the isolated Geo recovery test in a temporary directory')
+    mode.add_argument('--vpn-test', action='store_true',
+                      help='Enable the experimental VPN extension on device')
+    mode.add_argument('--loopback-test', action='store_true',
+                        help='Enable the real listener and test local proxying on manual start')
+    args = parser.parse_args()
+    if args.release and args.ipc_test:
+        parser.error('--release cannot enable the IPC test')
+    if args.traffic_test and not args.vpn_test:
+        parser.error('--traffic-test requires --vpn-test')
+    native = setup()
+    if not args.reuse_native:
+        build_native(native)
+    else:
+        check_tls(native)
+    stage()
+    if args.geo_test:
+        entry = APP / 'lib/main.dart'
+        if entry.samefile(ROOT / 'lib/main.dart'):
+            raise RuntimeError('Geo test requires a disposable staged entry point')
+        shutil.copyfile(ROOT / 'harmony/geo_probe.dart', entry)
+    run('flutter.bat', 'build', 'hap', '--release' if args.release else '--debug',
+        '--target-platform', 'ohos-arm64',
+        '--dart-define=HARMONY_IPC_TEST=' + str(args.ipc_test).lower(),
+        '--dart-define=HARMONY_TRAFFIC_TEST=' + str(args.traffic_test).lower(),
+        '--dart-define=HARMONY_VPN=true' if args.release or args.vpn_test else
+        '--dart-define=HARMONY_LOOPBACK_TEST=true' if args.loopback_test else '--dart-define=SAFE_MODE=true',
+        '--codesign' if args.signed else '--no-codesign', cwd=APP)
+    output = APP / 'ohos/entry/build/default/outputs/default'
+    check_hap(output / ('entry-default-signed.hap' if args.signed else 'entry-default-unsigned.hap'),
+              release=args.release)

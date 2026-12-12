@@ -9,6 +9,7 @@ import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/harmony.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:path/path.dart';
@@ -57,7 +58,9 @@ Future<String> get macosInstallFailurePath async {
 SelfUpdateAsset? get selfUpdateAsset => resolveSelfUpdateAsset();
 
 @visibleForTesting
-Future<bool> Function(Uri uri) launchReleasePage = launchUrl;
+Future<bool> Function(Uri uri) launchReleasePage = system.isHarmony
+    ? HarmonyHost.openUrl
+    : launchUrl;
 
 const appReleaseLine = ReleaseLine.dev;
 

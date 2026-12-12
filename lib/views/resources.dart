@@ -6,6 +6,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/harmony_geo.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -204,6 +205,7 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
                   SliverToBoxAdapter(
                     child: generateSection(
                       items: [
+                        if (system.isHarmony) const HarmonyGeoSourceItem(),
                         ListItem.toggle(
                           title: Text(appLocalizations.autoUpdate),
                           value: autoUpdate,
@@ -501,6 +503,36 @@ List<FileInfo?> _readFileInfos(_FileInfoQuery query) {
   ];
 }
 
+class HarmonyGeoSourceItem extends ConsumerWidget {
+  const HarmonyGeoSourceItem({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.appLocalizations;
+    final source = ref.watch(
+      patchClashConfigProvider.select((s) => s.harmonyGeoSource),
+    );
+    return ListItem<HarmonyGeoSource>.options(
+      title: Text(l10n.geoSource),
+      subtitle: Text(switch (source) {
+        HarmonyGeoSource.follow => l10n.geoSourceFollowHint,
+        HarmonyGeoSource.subscription => l10n.geoSourceSubscriptionHint,
+        HarmonyGeoSource.custom => l10n.geoSourceCustomHint,
+      }),
+      options: HarmonyGeoSource.values,
+      value: source,
+      textBuilder: (value) => switch (value) {
+        HarmonyGeoSource.follow => l10n.geoSourceFollow,
+        HarmonyGeoSource.subscription => l10n.geoSourceSubscription,
+        HarmonyGeoSource.custom => l10n.geoSourceCustom,
+      },
+      onChanged: (value) => ref
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(harmonyGeoSource: value)),
+    );
+  }
+}
+
 class _GeoResourceItem extends ConsumerWidget {
   final GeoResource type;
   final Map<String, FileInfo?> preloaded;
@@ -538,8 +570,19 @@ class _GeoResourceItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isUpdating = ref.watch(isUpdatingProvider(type.updatingKey));
-    final url = ref.watch(
-      patchClashConfigProvider.select((state) => state.geoXUrl[type]),
+    final links = system.isHarmony
+        ? ref.watch(activeGeoLinksProvider)
+        : const <GeoResource, String>{};
+    final (url, supplied) = ref.watch(
+      patchClashConfigProvider.select(
+        (state) => (
+          system.isHarmony
+              ? state.resolveGeoUrls(links)[type]
+              : state.geoXUrl[type],
+          state.harmonyGeoSource == HarmonyGeoSource.subscription &&
+              links.containsKey(type),
+        ),
+      ),
     );
     return _FileInfoBuilder(
       source: type,
@@ -547,7 +590,7 @@ class _GeoResourceItem extends ConsumerWidget {
       preloaded: preloaded,
       load: () => _geoFileInfo(type),
       builder: (context, fileInfo, pending) => _ResourceItem(
-        title: type.name,
+        title: supplied ? '${type.name} · ${Uri.parse(url!).host}' : type.name,
         url: url,
         chip: fileInfo?.size.traffic.show,
         lastUpdateTime: fileInfo?.lastModified,
@@ -556,7 +599,9 @@ class _GeoResourceItem extends ConsumerWidget {
         onSync: () => ref
             .read(geoResourceActionProvider.notifier)
             .updateGeoResource(type),
-        onEdit: url == null ? null : () => _updateUrl(context, ref, url),
+        onEdit: supplied || url == null
+            ? null
+            : () => _updateUrl(context, ref, url),
       ),
     );
   }
@@ -685,7 +730,7 @@ class UpdateGeoUrlFormDialog extends StatelessWidget {
         if (value == null || value.isEmpty) {
           return appLocalizations.emptyTip('').trim();
         }
-        if (!value.isUrl) {
+        if (system.isHarmony ? !validGeoUrl(value) : !value.isUrl) {
           return appLocalizations.urlTip('').trim();
         }
         return null;

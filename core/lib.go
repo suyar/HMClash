@@ -1,4 +1,4 @@
-//go:build android
+//go:build android || ohos
 
 package core
 
@@ -97,7 +97,7 @@ func (th *TunHandler) handleResolveProcess(source, target net.Addr) (int, string
 		protocol = syscall.IPPROTO_TCP
 	}
 	var uid int
-	if sdkVersion.Load() < 29 {
+	if !harmonyOS && sdkVersion.Load() < 29 {
 		uid = platform.QuerySocketUidFromProcFs(source, target)
 	} else {
 		uid = th.callbacks.ResolveUid(protocol, source.String(), target.String())

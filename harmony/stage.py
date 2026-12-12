@@ -1,0 +1,117 @@
+"""Make an isolated Flutter build input. Signing data stays in .build."""
+from pathlib import Path
+import hashlib
+import json
+import shutil
+import re
+import urllib.request
+from prepare import BUILD, ROOT, prepare_ui
+from release import LOCK
+
+APP = BUILD / 'app'
+
+
+def branded_locale(file):
+    messages = json.loads(file.read_text(encoding='utf8'))
+    for key, value in messages.items():
+        if isinstance(value, str) and not key.startswith(('geoSource', 'coreBlocked', '@')):
+            messages[key] = re.sub(r'FlClash(?! MITM CA)', LOCK['appName'], value)
+    return (json.dumps(messages, ensure_ascii=False, indent=2) + '\n').encode()
+
+
+def stage_geo(name):
+    geo = LOCK['geo']
+    source = geo['files'][name]
+    digest = source['sha256']
+    cache = BUILD / f'geo-{digest}.dat'
+    if not cache.exists() or hashlib.sha256(cache.read_bytes()).hexdigest() != digest:
+        url = f"https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/{geo['commit']}/{source['name']}"
+        with urllib.request.urlopen(url, timeout=90) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f'{name} checksum mismatch')
+        cache.write_bytes(data)
+    dest = APP / 'assets/data' / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(cache, dest)
+    return digest
+
+
+def copy(source, dest):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists() or source.stat().st_mtime_ns != dest.stat().st_mtime_ns:
+        shutil.copy2(source, dest)
+
+
+def stage():
+    prepare_ui()
+    inventory = BUILD / 'stage-files.json'
+    previous = json.loads(inventory.read_text(encoding='utf8')) if inventory.exists() else {}
+    current = {}
+    for folder in ['lib', 'assets', 'arb', 'plugins/dynamic_color', 'plugins/code_forge',
+                   'plugins/rust_api/lib', 'plugins/rust_api/hook', 'plugins/setup',
+                   'ohos']:
+        for file in (ROOT / folder).rglob('*'):
+            rel = file.relative_to(ROOT)
+            if rel.parent.as_posix() == 'arb' and file.suffix == '.arb':
+                dest = APP / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                data = branded_locale(file)
+                if not dest.exists() or dest.read_bytes() != data:
+                    dest.write_bytes(data)
+                current[rel.as_posix()] = hashlib.sha256(data).hexdigest()
+                continue
+            if rel.as_posix() == 'assets/images/icon.png':
+                media = ROOT / 'ohos/AppScope/resources/base/media'
+                for source, target in [('foreground.png', 'icon.png'), ('background.png', 'hm_background.png')]:
+                    path = rel.with_name(target)
+                    copy(media / source, APP / path)
+                    current[path.as_posix()] = hashlib.sha256((media / source).read_bytes()).hexdigest()
+                continue
+            if rel.parent.as_posix() == 'assets/data' and file.name in LOCK['geo']['files']:
+                current[rel.as_posix()] = stage_geo(file.name)
+                continue
+            if set(rel.parts) & {'build', 'oh_modules', 'node_modules', 'flutter_assets', '.hvigor',
+                                 '.idea', '.dart_tool', 'target', '__pycache__', 'libs', '.cxx'}:
+                continue
+            if not file.is_file() or file.name in ('local.properties', 'oh-package-lock.json5',
+                                                    'GeneratedPluginRegistrant.ets', 'BuildProfile.ets'):
+                continue
+            if rel.as_posix() == 'ohos/build-profile.json5':
+                if not (APP / rel).exists():
+                    copy(file, APP / rel)
+                continue
+            copy(file, APP / rel)
+            current[rel.as_posix()] = hashlib.sha256(file.read_bytes()).hexdigest()
+    for name in previous.keys() - current.keys():
+        dest = (APP / name).resolve()
+        if not dest.is_relative_to(APP.resolve()) or dest.name == 'build-profile.json5':
+            raise ValueError('Review obsolete staged path')
+        if dest.is_file():
+            if hashlib.sha256(dest.read_bytes()).hexdigest() != previous[name]:
+                raise ValueError(f'Review locally changed staged file {name}')
+            dest.unlink()
+    inventory.write_text(json.dumps(current, sort_keys=True), encoding='utf8')
+    for name in ['pubspec.lock', 'l10n.yaml', 'plugins/rust_api/pubspec.yaml',
+                 'core/Clash.Meta/component/ca/ca-certificates.crt']:
+        copy(ROOT / name, APP / name)
+    libs = Path('ohos/entry/libs/arm64-v8a')
+    for name in ['libhmcore.so', 'libhmvpn.so', 'librust_api.so', 'libsqlite3.so']:
+        copy(ROOT / libs / name, APP / libs / name)
+    spec = (ROOT / 'pubspec.yaml').read_text(encoding='utf8')
+    if spec.count('build_assets: true') != 2:
+        raise ValueError('Check upstream build hooks')
+    spec = spec.replace('build_assets: true', 'build_assets: false')
+    spec = spec.replace('path: plugins/prism_ui', 'path: ../prism_ui')
+    spec = spec.replace('  user_defines:', '  user_defines:\n    sqlite3:\n      source: system')
+    (APP / 'pubspec.yaml').write_text(spec, encoding='utf8')
+    version, number = re.search(r'^version: ([\d.]+)\+(\d+)', spec, re.M).groups()
+    manifest = (APP / 'ohos/AppScope/app.json5').read_text(encoding='utf8')
+    if json.loads(manifest)['app']['bundleName'] != LOCK['bundle']:
+        raise ValueError('AppScope and the release lock must use the same bundle')
+    if '"versionName": "' + version + '"' not in manifest or '"versionCode": ' + number not in manifest:
+        raise ValueError('Align AppScope version with pubspec.yaml')
+
+
+if __name__ == '__main__':
+    stage()

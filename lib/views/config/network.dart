@@ -5,6 +5,7 @@ import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/views/config/override.dart';
@@ -43,10 +44,12 @@ ConfigToggleItem _vpnToggle({
   required ConfigLabel title,
   required bool Function(VpnProps state) select,
   required _VpnUpdate<bool> update,
+  bool enabled = true,
 }) {
   return ConfigToggleItem(
     title: title,
-    selector: vpnSettingProvider.select(select),
+    selector: vpnSettingProvider.select((state) => enabled && select(state)),
+    enabled: enabled,
     onChanged: _vpnWriter(update),
   );
 }
@@ -98,6 +101,7 @@ class AllowBypassItem extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     return _vpnToggle(
       title: (l) => l.allowBypass,
+      enabled: !system.isHarmony,
       select: (state) => state.allowBypass,
       update: (state, value) => state.copyWith(allowBypass: value),
     );
@@ -111,6 +115,7 @@ class VpnSystemProxyItem extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     return _vpnToggle(
       title: (l) => l.systemProxy,
+      enabled: !system.isHarmony,
       select: (state) => state.systemProxy,
       update: (state, value) => state.copyWith(systemProxy: value),
     );
@@ -229,6 +234,12 @@ class BypassDomainItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
+    if (system.isHarmony) {
+      return ListItem(
+        title: Text(context.appLocalizations.bypassDomain),
+        subtitle: Text(context.appLocalizations.disabled),
+      );
+    }
     final module = ref
         .watch(mitmTakeoverProvider)
         .value
@@ -384,8 +395,10 @@ List<Widget> tunItems({required bool isMipsStack}) {
     _NumberItem(
       title: (l) => 'MTU',
       min: minTunMtu,
-      max: maxTunMtu,
-      select: (state) => state.tun.mtu,
+      max: system.isHarmony ? HarmonyVpn.maxMtu : maxTunMtu,
+      select: (state) => system.isHarmony
+          ? HarmonyVpn.effectiveMtu(state.tun.mtu)
+          : state.tun.mtu,
       update: (state, value) => state.copyWith.tun(mtu: value),
     ),
     if (isMipsStack)
@@ -524,11 +537,13 @@ class VpnSections extends ConsumerWidget {
             Ipv6Item(),
             DNSHijackingItem(),
           ],
-          footer: [
-            if (authenticationEnable)
-              appLocalizations.authenticationSystemProxyDesc,
-            appLocalizations.bypassDomainDesc,
-          ].join('\n'),
+          footer: system.isHarmony
+              ? appLocalizations.harmonyVpnLimits
+              : [
+                  if (authenticationEnable)
+                    appLocalizations.authenticationSystemProxyDesc,
+                  appLocalizations.bypassDomainDesc,
+                ].join('\n'),
         ),
       ],
     );
@@ -589,7 +604,7 @@ class NetworkListView extends StatelessWidget {
         bottom: 16 + context.bottomInset,
       ),
       children: [
-        if (system.isAndroid) const VpnSections(),
+        if (system.usesMobileCore) const VpnSections(),
         if (system.isDesktop) const SystemProxySection(),
         const NetworkOptionsSection(),
         TunSection(

@@ -1,5 +1,20 @@
 part of '../action.dart';
 
+// Only the selected profile may supply links. Never save subscription tokens
+// to the user's global address book or inherit them after a profile switch.
+@Riverpod(keepAlive: true)
+class ActiveGeoLinks extends _$ActiveGeoLinks {
+  @override
+  Map<GeoResource, String> build() {
+    ref.watch(currentProfileIdProvider);
+    return const {};
+  }
+
+  void setForProfile(int id, Map<GeoResource, String> links) {
+    if (ref.read(currentProfileIdProvider) == id) state = links;
+  }
+}
+
 @Riverpod(keepAlive: true)
 class GeoResourceAction extends _$GeoResourceAction {
   /// Whether each manual update announces a success; a failure always shows.
@@ -52,7 +67,14 @@ class GeoResourceAction extends _$GeoResourceAction {
     _manualUpdates[geoResource] = announceSuccess;
     final operation = _startUpdating(geoResource);
     try {
-      await _core.updateGeoData(geoResource.name);
+      if (system.isHarmony) {
+        final urls = ref
+            .read(patchClashConfigProvider)
+            .resolveGeoUrls(ref.read(activeGeoLinksProvider));
+        await _core.updateGeoData(geoResource.name, url: urls[geoResource]);
+      } else {
+        await _core.updateGeoData(geoResource.name);
+      }
     } catch (_) {
       if (previous != null) {
         _manualUpdates[geoResource] = previous;
@@ -93,10 +115,19 @@ class GeoResourceAction extends _$GeoResourceAction {
   }
 
   void updateGeoResourceUrl(GeoResource geoResource, String newUrl) {
-    if (!newUrl.isUrl) {
+    if (system.isHarmony ? !validGeoUrl(newUrl) : !newUrl.isUrl) {
       throw ArgumentError.value(newUrl, 'newUrl', 'Not a valid URL');
     }
     ref.read(patchClashConfigProvider.notifier).update((state) {
+      if (system.isHarmony &&
+          state.harmonyGeoSource == HarmonyGeoSource.custom) {
+        return state.copyWith(
+          harmonyCustomGeoUrls: {
+            ...state.harmonyCustomGeoUrls,
+            geoResource: newUrl,
+          },
+        );
+      }
       return state.copyWith(geoXUrl: {...state.geoXUrl, geoResource: newUrl});
     });
   }

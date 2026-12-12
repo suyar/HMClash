@@ -25,7 +25,7 @@ pub fn listen(sink: StreamSink<String, SseCodec>) {
         let mut links = lock();
         if !links.seeded {
             links.seeded = true;
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, all(target_os = "linux", not(target_env = "ohos"))))]
             {
                 let launch = launch_links(std::env::args_os().skip(1));
                 links.pending.splice(0..0, launch);
@@ -35,13 +35,20 @@ pub fn listen(sink: StreamSink<String, SseCodec>) {
         links.pending = deliver(&sink, pending);
         links.sink = Some(sink);
     }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos"
+    ))]
     super::observe_links();
 }
 
 // A link no listener takes waits for the next one rather than being dropped.
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "macos", windows)),
+    not(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        windows
+    )),
     allow(dead_code)
 )]
 pub(super) fn push(link: String) {
@@ -63,7 +70,7 @@ fn deliver(sink: &StreamSink<String, SseCodec>, links: Vec<String>) -> Vec<Strin
     Vec::new()
 }
 
-#[cfg(any(windows, target_os = "linux", test))]
+#[cfg(any(windows, all(target_os = "linux", not(target_env = "ohos")), test))]
 pub(super) fn launch_links(arguments: impl Iterator<Item = std::ffi::OsString>) -> Vec<String> {
     arguments
         .filter_map(|argument| argument.into_string().ok())

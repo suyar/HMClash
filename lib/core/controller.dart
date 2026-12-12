@@ -8,6 +8,7 @@ import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/harmony_geo.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
@@ -19,7 +20,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
 
   factory CoreController() {
     return _instance ??= CoreController._(
-      system.isAndroid ? coreLib! : coreService!,
+      system.usesMobileCore ? coreLib! : coreService!,
     );
   }
 
@@ -46,17 +47,37 @@ extension type CoreController._(CoreHandlerInterface _interface)
     await system.grantHomeDirAccess(homePath);
   }
 
+  static Future<void> replaceHarmonyLiteGeoIp() async {
+    final file = File(join(await appPath.homeDirPath, GEOIP));
+    if (await file.exists()) {
+      await installHarmonyGeo(
+        file,
+        () => _geoBytes('assets/data/$GEOIP'),
+        replaceLite: true,
+      );
+    }
+  }
+
+  static Future<Uint8List> _geoBytes(String asset) async {
+    final bytes = await rootBundle.load(asset);
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
+
   static Future<void> initGeo() async {
     final homePath = await appPath.homeDirPath;
     const geoFileNameList = [MMDB, GEOIP, GEOSITE, ASN];
     try {
       for (final geoFileName in geoFileNameList) {
         final geoFile = File(join(homePath, geoFileName));
+        final asset = 'assets/data/$geoFileName';
+        if (system.isHarmony) {
+          await installHarmonyGeo(geoFile, () => _geoBytes(asset));
+          continue;
+        }
         final isExists = await geoFile.exists();
         if (isExists) {
           continue;
         }
-        final asset = 'assets/data/$geoFileName';
         // rootBundle inflates the asset on the platform thread, which Android
         // shares with the UI: the four files stall frames for over 100 ms.
         if (app case final app?) {
@@ -162,6 +183,11 @@ extension type CoreController._(CoreHandlerInterface _interface)
   }) async {
     if (preloadInvoke == null) {
       return _interface.setupConfig(params);
+    }
+    if (system.isHarmony) {
+      // The VPN extension loads config.yaml written by the UI Core.
+      await _interface.setupConfig(params);
+      return preloadInvoke();
     }
     await (_interface.setupConfig(params), preloadInvoke()).wait;
   }

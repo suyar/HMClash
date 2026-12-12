@@ -23,7 +23,7 @@ class AddProfileMenu extends ConsumerWidget {
 
   Future<void> _toScan(BuildContext context, WidgetRef ref) async {
     final profilesAction = ref.read(profilesActionProvider.notifier);
-    if (system.isDesktop) {
+    if (system.isDesktop || system.isHarmony) {
       unawaited(profilesAction.addProfileFormQrCode());
       return;
     }

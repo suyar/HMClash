@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 
+	"github.com/metacubex/mihomo/component/age"
 	"github.com/metacubex/mihomo/config"
 	"go.yaml.in/yaml/v3"
 )
@@ -10,6 +11,9 @@ import (
 // mihomo decodes an unquoted REALITY short-id as a YAML number (0123 is 83, 00
 // is 0); the scalar keeps its literal text, so retagging it restores the id.
 func unmarshalRawConfig(buf []byte) (*config.RawConfig, error) {
+	if harmonyOS {
+		return unmarshalHarmonyProfile(buf)
+	}
 	if !bytes.Contains(buf, []byte("short-id")) {
 		return config.UnmarshalRawConfig(buf)
 	}
@@ -22,6 +26,26 @@ func unmarshalRawConfig(buf []byte) (*config.RawConfig, error) {
 		return nil, err
 	}
 	return rawConfig, nil
+}
+
+// Leave unspecified resources empty so the UI can distinguish partial
+// subscription overrides from mihomo's own defaults.
+func unmarshalHarmonyProfile(buf []byte) (*config.RawConfig, error) {
+	buf, err := age.DecryptBytes(buf)
+	if err != nil {
+		return nil, err
+	}
+	raw := config.DefaultRawConfig()
+	raw.GeoXUrl = config.RawGeoXUrl{}
+	if !bytes.Contains(buf, []byte("short-id")) {
+		return raw, yaml.Unmarshal(buf, raw)
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(buf, &document); err != nil {
+		return nil, err
+	}
+	retagShortIDs(&document)
+	return raw, document.Decode(raw)
 }
 
 func retagShortIDs(node *yaml.Node) bool {

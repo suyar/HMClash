@@ -79,3 +79,19 @@ devtools_options.yaml
 .fvm/
 .fvmrc
 /coverage/lcov.info
+
+# HarmonyOS signing
+*.p12
+*.p7b
+*.cer
+*.csr
+*.jks
+*.keystore
+*.pfx
+*.key
+
+# HarmonyOS build artifacts
+*.hap
+*.hsp
+*.app
+*.har

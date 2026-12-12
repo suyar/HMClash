@@ -82,7 +82,7 @@ Future<MemorySnapshot> _readSnapshot(WidgetRef ref) async {
   return MemorySnapshot.resolve(
     rss: rss,
     core: core,
-    coreInProcess: system.isAndroid,
+    coreInProcess: system.usesMobileCore,
   );
 }
 

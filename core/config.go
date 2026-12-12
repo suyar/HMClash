@@ -143,6 +143,11 @@ func applyConfig(params *SetupParams) error {
 
 	applyOptions(params.Options)
 	cfg, err := loadSetupConfig(params)
+	if harmonyOS && err != nil {
+		cfg, err = recoverMissingGeo(err, func() (*config.Config, error) {
+			return loadSetupConfig(params)
+		})
+	}
 	if err != nil {
 		// The fallback is what keeps the listeners serving while the host
 		// reports the error, but it applies a config with no proxies in it.

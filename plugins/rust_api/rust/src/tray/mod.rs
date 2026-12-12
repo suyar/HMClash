@@ -3,20 +3,28 @@ use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::for_generated::SseCodec;
 use std::sync::{Mutex, PoisonError};
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 mod unsupported;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 pub use linux::{hide, open_menu, set_title, show};
 #[cfg(target_os = "macos")]
 pub use macos::{hide, open_menu, set_title, show};
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(
+    all(target_os = "linux", not(target_env = "ohos")),
+    target_os = "macos",
+    windows
+)))]
 pub use unsupported::{hide, open_menu, set_title, show};
 #[cfg(windows)]
 pub use windows::{hide, open_menu, set_title, show};
@@ -28,7 +36,11 @@ pub fn listen(sink: StreamSink<TraySignal, SseCodec>) {
 }
 
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "macos", windows)),
+    not(any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        windows
+    )),
     allow(dead_code)
 )]
 fn emit(kind: TraySignalKind, item_id: u32) {

@@ -1,5 +1,5 @@
 name: fl_clash
-description: A multi-platform proxy client based on ClashMeta, simple and easy to use, open-source and ad-free.
+description: HMClash is an open-source HarmonyOS proxy client based on FlClash and powered by mihomo.
 publish_to: 'none'
 version: 0.9.5+2026110401
 environment:

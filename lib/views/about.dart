@@ -198,20 +198,25 @@ class _AboutHero extends StatelessWidget {
               decoration: ShapeDecoration(
                 color: context.raisedSurfaceLevel.colorOf(colorScheme),
                 shape: AppShape.all(AppCorner.fit(_logoSize)),
+                image: system.isHarmony
+                    ? const DecorationImage(
+                        image: AssetImage('assets/images/hm_background.png'),
+                        fit: BoxFit.cover,
+                      )
+                    : null,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(_logoInset),
-                child: Image.asset(
-                  'assets/images/icon.png',
-                  width: _logoSize - _logoInset * 2,
-                  height: _logoSize - _logoInset * 2,
+              child: SizedBox.square(
+                dimension: _logoSize,
+                child: Padding(
+                  padding: EdgeInsets.all(system.isHarmony ? 0 : _logoInset),
+                  child: Image.asset('assets/images/icon.png'),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 20),
           Text(
-            appName,
+            system.appDisplayName,
             style: AppTextStyle.title2.of(context, emphasized: true),
           ),
           const SizedBox(height: 10),

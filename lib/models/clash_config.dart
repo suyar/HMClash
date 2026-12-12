@@ -2182,6 +2182,10 @@ abstract class PatchClashConfig with _$PatchClashConfig {
       toJson: _geoXUrlToJson,
     )
     Map<GeoResource, String> geoXUrl,
+    @Default(HarmonyGeoSource.follow) HarmonyGeoSource harmonyGeoSource,
+    @Default(defaultGeoXUrl)
+    @JsonKey(fromJson: _geoXUrlFromJson, toJson: _geoXUrlToJson)
+    Map<GeoResource, String> harmonyCustomGeoUrls,
     @Default(GeodataLoader.memconservative)
     @JsonKey(name: 'geodata-loader')
     GeodataLoader geodataLoader,

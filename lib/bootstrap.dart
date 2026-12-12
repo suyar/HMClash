@@ -8,9 +8,12 @@ import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/common/migration.dart';
 import 'package:fl_clash/common/tray.dart';
 import 'package:fl_clash/common/window.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_geo.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/disclaimer.dart';
@@ -87,10 +90,19 @@ class Bootstrap {
     DynamicColorSeeds dynamicColor,
   ) async {
     await _claimDataDirectory();
-    globalState.packageInfo = await PackageInfo.fromPlatform();
+    globalState.packageInfo = system.isHarmony
+        ? await HarmonyHost.package()
+        : await PackageInfo.fromPlatform();
     final storedConfig = await preferences.getConfigMap();
     _resetMixedPort = unusableMixedPort(storedConfig?['patchClashConfig']);
     var config = await migration.run();
+    if (system.isHarmony) {
+      config = await migrateHarmonyGeoUrls(
+        config,
+        preferences.saveConfig,
+        CoreController.replaceHarmonyLiteGeoIp,
+      );
+    }
     if (_resetMixedPort != null) {
       await preferences.saveConfig(config);
     }

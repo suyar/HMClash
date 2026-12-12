@@ -7,6 +7,8 @@ import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -44,6 +46,26 @@ class Service {
   final ObserverList<ServiceListener> _listeners =
       ObserverList<ServiceListener>();
 
+  final _harmony = system.isHarmony ? HarmonyCore() : null;
+  bool _restoreLocal = false;
+  bool _stoppingVpn = false;
+  bool get needsLocalRestore => _restoreLocal && !_vpn.active;
+
+  void localRestored() {
+    _restoreLocal = false;
+  }
+
+  late final _vpn = HarmonyVpn(
+    (bytes) => methodChannelHandler(MethodCall('event', bytes)),
+    () {
+      _startedAt = null;
+      _listenToLocalCore();
+      if (!_stoppingVpn) {
+        _dispatch('VPN closed', (listener) => listener.onServiceStopped());
+      }
+    },
+  );
+
   int _commandRevision = 0;
   bool _startRequested = false;
 
@@ -54,38 +76,40 @@ class Service {
 
   Service._internal() {
     methodChannel = const MethodChannel('$packageName/service');
-    methodChannel.setMethodCallHandler((call) async {
-      switch (call.method) {
-        case 'event':
-          final methodCall = CoreMethodCall.fromJson(
-            Map<String, Object?>.from(
-              _decodeUtf8Json(call.arguments as Uint8List) as Map,
-            ),
-          );
-          for (final event in coreEventsFromData(methodCall.arguments)) {
-            _dispatch(
-              'Core event ${event.type.name}',
-              (listener) => listener.onServiceEvent(event),
-            );
-          }
-          break;
-        case 'stopped':
-          final report = call.arguments as Map<Object?, Object?>;
-          // A report stamped before the newest command no longer describes it.
-          if (report['revision'] != _commandRevision || !_startRequested) {
-            break;
-          }
-          _startRequested = false;
-          final failure = ServiceStartFailure.fromCode(report['failure']);
+    methodChannel.setMethodCallHandler(methodChannelHandler);
+  }
+
+  Future<void> methodChannelHandler(MethodCall call) async {
+    switch (call.method) {
+      case 'event':
+        final methodCall = CoreMethodCall.fromJson(
+          Map<String, Object?>.from(
+            _decodeUtf8Json(call.arguments as Uint8List) as Map,
+          ),
+        );
+        for (final event in coreEventsFromData(methodCall.arguments)) {
           _dispatch(
-            'stop report',
-            (listener) => listener.onServiceStopped(failure),
+            'Core event ${event.type.name}',
+            (listener) => listener.onServiceEvent(event),
           );
+        }
+        break;
+      case 'stopped':
+        final report = call.arguments as Map<Object?, Object?>;
+        // A report stamped before the newest command no longer describes it.
+        if (report['revision'] != _commandRevision || !_startRequested) {
           break;
-        default:
-          throw MissingPluginException();
-      }
-    });
+        }
+        _startRequested = false;
+        final failure = ServiceStartFailure.fromCode(report['failure']);
+        _dispatch(
+          'stop report',
+          (listener) => listener.onServiceStopped(failure),
+        );
+        break;
+      default:
+        throw MissingPluginException();
+    }
   }
 
   Future<CoreMethodResponse> invokeMethod(
@@ -93,10 +117,14 @@ class Service {
     CoreResultModel? model,
   }) async {
     model ??= coreResultModelOf(call.method);
-    final data = await _coreChannel.invokeMethod<Uint8List>(
-      'invokeMethod',
-      json.encode(call),
-    );
+    final data = _harmony != null && _vpn.active
+        ? await _vpn.invoke(call)
+        : _harmony != null
+        ? await _harmony.invoke(json.encode(call))
+        : await _coreChannel.invokeMethod<Uint8List>(
+            'invokeMethod',
+            json.encode(call),
+          );
     if (data == null) {
       throw CoreMethodException(
         code: 'no_response',
@@ -122,7 +150,25 @@ class Service {
     }
   }
 
+  SharedState? _state;
+  DateTime? _startedAt;
+
   Future<bool> start() async {
+    if (_harmony != null) {
+      final state = _state!;
+      if (state.vpnOptions!.enable) {
+        _harmony.detach();
+        try {
+          await _vpn.start(state);
+          _restoreLocal = true;
+        } catch (_) {
+          _listenToLocalCore();
+          rethrow;
+        }
+      }
+      _startedAt ??= DateTime.now();
+      return true;
+    }
     _startRequested = true;
     return await methodChannel.invokeMethod<bool>(
           'start',
@@ -132,16 +178,48 @@ class Service {
   }
 
   Future<bool> stop() async {
+    if (_harmony != null) {
+      if (_vpn.active) {
+        _stoppingVpn = true;
+        try {
+          await _vpn.stop();
+        } finally {
+          _stoppingVpn = false;
+        }
+        _listenToLocalCore();
+      }
+      _startedAt = null;
+      return true;
+    }
     _startRequested = false;
     return await methodChannel.invokeMethod<bool>('stop', ++_commandRevision) ??
         false;
   }
 
+  void _listenToLocalCore() {
+    _harmony?.listen(
+      (bytes) => methodChannelHandler(MethodCall('event', bytes)),
+    );
+  }
+
   Future<String> init() async {
+    if (_harmony != null) {
+      if (HarmonyVpn.enabled && await _vpn.attach()) {
+        _restoreLocal = true;
+        _startedAt ??= DateTime.now();
+      } else {
+        _listenToLocalCore();
+      }
+      return '';
+    }
     return await methodChannel.invokeMethod<String>('init') ?? '';
   }
 
   Future<String> syncState(SharedState state) async {
+    if (_harmony != null) {
+      _state = state;
+      return '';
+    }
     return await methodChannel.invokeMethod<String>(
           'syncState',
           json.encode(state),
@@ -150,10 +228,16 @@ class Service {
   }
 
   Future<bool> shutdown() async {
+    if (_harmony != null) {
+      _vpn.detach();
+      _harmony.detach();
+      return true;
+    }
     return await methodChannel.invokeMethod<bool>('shutdown') ?? true;
   }
 
   Future<DateTime?> getRunTime() async {
+    if (_harmony != null) return _startedAt;
     final ms = await methodChannel.invokeMethod<int>('getRunTime') ?? 0;
     if (ms == 0) {
       return null;
@@ -174,4 +258,4 @@ class Service {
   }
 }
 
-Service? get service => system.isAndroid ? Service() : null;
+Service? get service => system.usesMobileCore ? Service() : null;

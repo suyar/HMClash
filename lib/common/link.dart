@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fl_clash/plugins/harmony.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:rust_api/link.dart';
@@ -80,7 +81,13 @@ class LinkManager {
 
   @visibleForTesting
   Stream<Uri> Function() uriLinkStream = () =>
-      Platform.isAndroid ? androidLinks() : desktopLinks();
+      switch (Platform.operatingSystem) {
+        'ohos' => androidLinks(
+          const MethodChannel('${HarmonyHost.bundle}/link'),
+        ),
+        'android' => androidLinks(),
+        _ => desktopLinks(),
+      };
 
   Future<void> initAppLinksListen(
     Function(String url) installConfigCallBack,

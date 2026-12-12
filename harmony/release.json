@@ -1,0 +1,44 @@
+{
+  "upstream": "concord-net/FlClash",
+  "tag": "v0.9.5",
+  "versionCode": 2026110401,
+  "goVersion": "go1.27.2",
+  "published": "2026-11-26T08:31:49Z",
+  "commit": "deba70d80d2af509171f9c6465de9d14719f0399",
+  "submodules": {
+    "core/Clash.Meta": "fea29264f541cba170bb8b7dda84697aa1dbcc3b",
+    "plugins/prism_ui": "cae9a43572bddb9b20b9350ef7fde3f434a758c7"
+  },
+  "flutter": {
+    "repository": "https://gitcode.com/CPF-Flutter/flutter_flutter.git",
+    "tag": "3.50.0+ohos-0.0.1-pre",
+    "commit": "6a06546f5753d1f8f8e30b7d59e3a8a376b5e0a9"
+  },
+  "sqlite": {
+    "url": "https://www.sqlite.org/2026/sqlite-amalgamation-3530100.zip",
+    "sha256": "36ad6e7f38540a3b21a2ac36340833f0a9e426bc1c752751c3ba669466827eae"
+  },
+  "geo": {
+    "commit": "9c863de0decbc42a03b2e75fcb69b7cedb24487b",
+    "files": {
+      "GEOIP.dat": {
+        "name": "geoip.dat",
+        "sha256": "ac3e7bb90566c300e97c7f24028636391726958ee0d566410d7db27310517f68"
+      },
+      "GEOSITE.dat": {
+        "name": "geosite.dat",
+        "sha256": "b4a0b15a3f66de28a7f8f6c7bc58e2009c2497b324e6ab853483613b286ce2b8"
+      },
+      "GEOIP.metadb": {
+        "name": "geoip.metadb",
+        "sha256": "479021c6933ab6e00f11a1dd0812e7272b3d63abac356f009cac0df5bc09ccc5"
+      },
+      "ASN.mmdb": {
+        "name": "GeoLite2-ASN.mmdb",
+        "sha256": "e8cede591d160c88646a255db7f25da9088bbc9fcf8a3301425e375da07f462b"
+      }
+    }
+  },
+  "bundle": "com.follow.hmclash",
+  "appName": "HMClash"
+}

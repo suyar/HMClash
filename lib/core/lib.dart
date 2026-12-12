@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/models.dart' show InitParams;
+import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -161,6 +164,32 @@ class CoreLib extends CoreHandlerInterface {
   // that ends, so once it takes the command the Core's own answer is moot.
   @override
   Future<void> startListener() async {
+    if (system.isHarmony) {
+      final container = globalState.container;
+      await container.read(vpnOptionsProvider.future);
+      await _service!.syncState(container.read(sharedStateProvider));
+      await _service.start();
+      try {
+        await super.startListener();
+        if (HarmonyVpn.enabled && container.read(appSettingProvider).openLogs) {
+          await super.startLog();
+        }
+        if (const bool.fromEnvironment('HARMONY_TRAFFIC_TEST')) {
+          final port = container.read(patchClashConfigProvider).mixedPort;
+          unawaited(HarmonyHost.verifyTraffic(port));
+        }
+        if (HarmonyHost.loopbackTest) {
+          final port = globalState.container
+              .read(patchClashConfigProvider)
+              .mixedPort;
+          await HarmonyHost.checkListener(port);
+        }
+      } catch (_) {
+        await _ignoreUnanswered(super.stopListener).whenComplete(_service.stop);
+        rethrow;
+      }
+      return;
+    }
     await _ignoreUnanswered(super.startListener);
     if (!await _service!.start()) {
       throw const CoreMethodException(
@@ -174,12 +203,34 @@ class CoreLib extends CoreHandlerInterface {
   Future<void> stopListener() async {
     final serviceStopped = await _service!.stop();
     await _ignoreUnanswered(super.stopListener);
+    if (system.isHarmony && _service.needsLocalRestore) {
+      await globalState.safeRun(_restoreLocalCore, silence: false);
+    }
     if (!serviceStopped) {
       throw const CoreMethodException(
         code: 'service_refused',
         message: 'The Android service did not stop',
       );
     }
+  }
+
+  Future<void> _restoreLocalCore() async {
+    final container = globalState.container;
+    if (!await super.isInit) {
+      await super.init(
+        InitParams(
+          homeDir: await appPath.homeDirPath,
+          version: await HarmonyHost.field<int>('api'),
+        ),
+      );
+    }
+    await super.setupConfig(container.read(sharedStateProvider).setupParams!);
+    if (container.read(appSettingProvider).openLogs) {
+      await super.startLog();
+    } else {
+      await super.stopLog();
+    }
+    _service!.localRestored();
   }
 
   Future<void> _ignoreUnanswered(Future<void> Function() command) async {
@@ -231,4 +282,4 @@ class CoreLib extends CoreHandlerInterface {
   }
 }
 
-CoreLib? get coreLib => system.isAndroid ? CoreLib() : null;
+CoreLib? get coreLib => system.usesMobileCore ? CoreLib() : null;

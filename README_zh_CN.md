@@ -1,135 +1,132 @@
 <div align="center">
 
-<img src="assets/images/icon.png" alt="FlClash" width="88">
+<img src="assets/images/icon.png" width="128" height="128" alt="HMClash 绿围巾猫咪图标">
 
-# FlClash
+# HMClash
 
-基于 ClashMeta 的多平台代理客户端，简单易用，开源无广告。
+面向鸿蒙 HarmonyOS 的开源代理客户端，基于 [FlClash](https://github.com/concord-net/FlClash) 和 [mihomo](https://github.com/MetaCubeX/mihomo) 开发。
 
 [English](README.md) · **简体中文**
 
-[![Release](https://img.shields.io/github/v/release/chen08209/FlClash?style=flat-square&label=release)](https://github.com/chen08209/FlClash/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/chen08209/FlClash/total?style=flat-square&logo=github)](https://github.com/chen08209/FlClash/releases)
-[![License](https://img.shields.io/github/license/chen08209/FlClash?style=flat-square)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
-
-[官网](https://chen08209.github.io/FlClash/zh) · [下载](#下载) · [更新日志](CHANGELOG.md) · [从源码构建](#从源码构建)
+[从源码构建](#从源码构建) · [真机验证](harmony/VALIDATION.md) · [移植计划](harmony/PLAN.md) · [GPL-3.0](LICENSE)
 
 </div>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">
-    <img alt="FlClash 在 MacBook 与手机上的仪表盘" src="snapshots/preview.png" width="92%">
-  </picture>
-</p>
+## 项目进展
 
-## 功能
+HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线为 [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5)。
+[HMClash v0.9.5 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
 
-- **一个应用覆盖 Android、Windows、macOS 和 Linux**，桌面端同时提供 x64 与 ARM64 版本。
-- **mihomo（Clash.Meta）内核**：规则分流、代理组、延迟测试、系统代理与 TUN 模式。
-- **配置管理**：通过订阅链接或文件导入配置，内置编辑器，支持覆写脚本以及自定义规则、代理和代理组。
-- **实时查看**连接、请求、DNS 查询和日志。
-- **Material You 设计，融合 Apple 式交互**：支持动态取色、浅色与深色主题，连续曲率圆角，弹出面板可在几档高度间吸附，布局随屏幕从手机到桌面自适应。
-- **备份与恢复**：通过 WebDAV 或本地文件。
-- **平台细节**：Android 上有快捷设置磁贴、分应用代理和 Android TV 支持；桌面端有托盘菜单和全局快捷键。
-- **开源无广告**，以 GPL-3.0 协议发布。
+`com.follow.hmclash` 已在华为 Mate X5（HarmonyOS 7.0，API 26）上通过启动和核心响应检查。
+当前版本的测试结果与待验证项见[真机验证记录](harmony/VALIDATION.md)。
 
-## 下载
+## 使用说明
 
-从 [GitHub Releases](https://github.com/chen08209/FlClash/releases/latest) 获取最新版本，或打开
-[官网](https://chen08209.github.io/FlClash/zh#download)，它会自动为你的设备选好安装包。
+- **配置管理**　可导入订阅链接或创建本地配置。HMClash 不提供代理服务器或订阅服务。
+- **规则分流**　可切换代理组、测试延迟，使用 mihomo 规则分流。点按首页的当前配置卡片，在「外部资源」中查看订阅自带的规则集。
+- **运行诊断**　可查看连接、DNS 查询和日志。分享诊断信息前，请移除订阅链接、凭据和设备标识。
 
-| 平台 | 安装包 | 说明 |
-| --- | --- | --- |
-| Android | `arm64`（arm64-v8a）、`armv7`（armeabi-v7a）、`amd64`（x86_64）三种 APK | 绝大多数手机选 `arm64`。也可以通过下方的 F-Droid 仓库安装。 |
-| Windows 10 及以上 | 安装版（`.exe`）或便携版（`.zip`），分 x64 与 ARM64 | 骁龙等 ARM 架构笔记本选 ARM64。 |
-| macOS 12 及以上 | Apple Silicon 与 Intel 两种 DMG | 也可以通过 Homebrew 安装。 |
-| Linux | `.deb`、`.rpm` 和 AppImage，分 x64 与 ARM64 | 托盘依赖见下方说明。 |
+### 数据库来源
 
-<p>
-  <a href="https://chen08209.github.io/FlClash-fdroid-repo/repo?fingerprint=789D6D32668712EF7672F9E58DEEB15FBD6DCEEC5AE7A4371EA72F2AAE8A12FD"><img alt="Get it on F-Droid" src="snapshots/get-it-on-fdroid.svg" height="56"></a>
-  <a href="https://github.com/chen08209/FlClash/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
-</p>
+在 **工具 → 资源 → 数据库来源** 中选择下载策略。应用内置 GEOIP、GEOSITE、MMDB 和 ASN 四个数据库。
 
-**Homebrew**
+| 来源 | 地址选择方式 |
+| --- | --- |
+| 跟随 FlClash（默认） | 使用应用内设置的全局地址。 |
+| 优先使用订阅 | 逐项采用当前订阅 `geox-url` 中的有效地址，缺项沿用全局地址。 |
+| 自定义来源 | 单独保存四个地址，点按对应的数据库即可修改。 |
 
-```bash
-brew tap chen08209/tap
-brew install --cask flclash
-```
-
-**macOS 首次打开**
-
-应用未经 Apple 公证，macOS 第一次会拒绝打开。拖进“应用程序”后运行
-`xattr -dr com.apple.quarantine /Applications/FlClash*.app`，或在“系统设置 > 隐私与安全性”里点“仍要打开”。之后的更新在应用内直接安装。
-
-**Linux 托盘图标**
-
-托盘图标是 StatusNotifierItem。KDE Plasma、XFCE 和多数面板直接显示；GNOME 需要安装 AppIndicator and KStatusNotifierItem Support 扩展。
-
-**无人值守的桌面环境**
-
-FlClash 要在免责声明被接受后才会启动核心。在容器等无人点击的环境里，可在应用的环境变量中设置
-`FLCLASH_ACCEPT_DISCLAIMER=1`，首次启动时即视为接受。
-
-## 使用
-
-**通过链接导入配置。** 打开下面格式的链接，即可把订阅导入 FlClash。`clashmeta://` 和 `flclash://` 开头的链接同样可用。
-
-```text
-clash://install-config?url=<经过 URL 编码的订阅链接>
-```
-
-**Android 自动化。** Tasker、MacroDroid 等应用可以用下面的 Action 启动 Activity，从而启动、停止或切换代理：
-
-```text
-com.follow.clash.action.START
-com.follow.clash.action.STOP
-com.follow.clash.action.TOGGLE
-```
-
-在电脑上也可以通过 adb 触发：
-
-```bash
-adb shell am start -a com.follow.clash.action.TOGGLE
-```
+切换来源时会继续使用可用的本地文件。应用配置时若缺少 GEOIP 或 GEOSITE 分类，HMClash 会尝试更新对应的数据库并重新校验整份配置。每次应用配置时，每个库最多下载一次。校验失败会保留或恢复原文件。
 
 ## 从源码构建
 
-需要 [Flutter](https://docs.flutter.dev/get-started/install) 3.50（正式版构建使用 3.50.1）、[Go](https://go.dev/dl/) 1.27，
-以及通过 rustup 安装的 [Rust](https://rustup.rs/)。桌面端需要在对应系统上构建，Android 在任意系统上都能构建。
+### 鸿蒙构建环境
 
-```bash
-git clone --recursive https://github.com/chen08209/FlClash.git
-cd FlClash
-flutter pub get
-dart run tool/package.dart android   # 或 windows、macos、linux
+以下流程在 Windows PowerShell 中构建 ARM64 HAP。请在同一个终端中依次执行，遇到错误先停止并检查输出。
+
+| 工具 | 要求 |
+| --- | --- |
+| Git、Python | 安装 Git for Windows，建议使用 Python 3.10 或更高版本，确保终端可运行 `git` 和 `python`。 |
+| DevEco Studio | 安装 HarmonyOS SDK 和 Native SDK（NDK）。[工程配置](ohos/build-profile.json5)声明兼容版本 `5.0.5(17)`，目标版本 `26.0.0`。 |
+| Go | 使用 **1.27.2**。鸿蒙适配依赖这个版本的 ARM64 运行时代码。 |
+| Rust | 通过 rustup 安装稳定版 Rust 和 Cargo，使用 Windows MSVC 工具链及 Visual Studio C++ 生成工具。 |
+| Flutter OH | 构建脚本自动下载 `3.50.0+ohos-0.0.1-pre` 至 `.build/flutter`，无需单独安装 Flutter。 |
+
+首次构建需要联网获取 GitHub 子模块、GitCode 上的 Flutter OH、各语言依赖、SQLite 源码和四个地理数据库。版本与校验值见 [release.json](harmony/release.json)。
+
+### 1. 准备源码
+
+已有包含 `harmony/build.py` 的 Git 工作区时，进入仓库根目录，直接执行第 2 步。
+
+克隆 HMClash 发布标签。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
+
+```powershell
+git clone -c core.autocrlf=false --branch hmclash/v0.9.5 https://github.com/suyar/HMClash.git HMClash
+Set-Location HMClash
 ```
 
-安装包输出到 `dist/`。Go 内核和 Rust 库会在 Flutter 构建过程中一并编译。
+### 2. 配置 SDK 并校验依赖
 
-| 平台 | 额外依赖 |
-| --- | --- |
-| Android | 带 NDK 的 Android SDK。加上 `--arch arm64` 可以只构建单个 ABI。 |
-| Windows | 编译内核用的 GCC（MinGW-w64），以及打包安装程序用的 [Inno Setup](https://jrsoftware.org/isinfo.php) 6。 |
-| macOS | Xcode 与 Node.js。脚本会通过 npm 安装 `appdmg`。 |
-| Linux | Debian 或 Ubuntu。脚本会用 apt 安装构建所需的软件包，并下载 `appimagetool`。 |
+`DEVECO_SDK_HOME` 应指向 DevEco Studio 安装目录下的 `sdk`。若未设置，按提示输入 **DevEco Studio 安装目录**，命令会自动追加 `sdk`。构建脚本会从同一安装目录加载 JBR、Node.js、ohpm 和 Hvigor。
 
-其余选项可以运行 `dart run tool/package.dart --help` 查看，例如用 `--targets` 只构建部分安装包格式，用 `--dry-run` 列出这次会生成的文件。
+```powershell
+if (-not $env:DEVECO_SDK_HOME) {
+    $env:DEVECO_SDK_HOME = Join-Path (Read-Host 'DevEco Studio installation directory') 'sdk'
+}
+$ohos = Join-Path $env:DEVECO_SDK_HOME 'default/openharmony'
+$hdc = Join-Path $ohos 'toolchains/hdc.exe'
+Test-Path "$ohos/native/llvm/bin/clang.exe"
+Test-Path $hdc
+go -C core env GOVERSION
+rustup target add aarch64-unknown-linux-ohos
+```
 
-## 支持
+两次 `Test-Path` 均应返回 `True`，Go 应输出 `go1.27.2`。随后通过 HTTPS 初始化子模块，校验上游标签、内核和 UI 组件的提交版本。
 
-给仓库点一个 Star 是支持项目最简单的方式。问题讨论和更新通知请关注 [Telegram 频道](https://t.me/FlClash)，
-Bug 与功能建议请提交到 [GitHub Issues](https://github.com/chen08209/FlClash/issues)。
+```powershell
+git -c "url.https://github.com/.insteadOf=git@github.com:" submodule update --init --recursive
+python harmony/release.py verify
+```
 
-<a href="https://star-history.com/#chen08209/FlClash&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=chen08209/FlClash&type=Date&theme=dark">
-    <img alt="Star history" src="https://api.star-history.com/svg?repos=chen08209/FlClash&type=Date" width="640">
-  </picture>
-</a>
+看到 `Verified v0.9.5` 后继续。若本地缺少标签，先执行 `git fetch origin tag v0.9.5` 再重新校验。
 
-## 许可证
+### 3. 构建未签名 HAP
 
-FlClash 以 [GPL-3.0 协议](LICENSE)发布。
+构建发布版请执行 `python harmony/build.py --release`。该模式使用 Flutter AOT 编译，包含 VPN 功能，关闭流量、IPC 和 Geo 专项测试。构建安全模式调试版请执行下面的命令。
+
+```powershell
+python harmony/build.py
+```
+
+脚本编译 mihomo、VPN 桥接库、Rust 和 SQLite，在 `.build/app` 生成 Flutter 工程并打包。默认安全模式关闭代理监听和系统 VPN。构建结束时会校验包名、版本、图标、ARM64 动态库和数据库，并输出 HAP 路径与 SHA-256。
+
+产物目录为 `.build/app/ohos/entry/build/default/outputs/default/`。首次构建生成 `entry-default-unsigned.hap`，真机安装需要下一步生成的 `entry-default-signed.hap`。
+
+### 4. 配置调试签名
+
+1. 在一台 ARM64 鸿蒙手机上开启 USB 调试，连接电脑并授权。运行 `& $hdc list targets`，确认只列出这一台设备。
+2. 在 DevEco Studio 打开生成的 **`.build/app/ohos`** 工程，进入「项目结构 → 项目 → 签名配置」，登录华为账号，为 `com.follow.hmclash` 自动生成调试签名。
+3. 保存配置后回到仓库根目录运行以下命令。证书和私钥保存在仓库外，源码中的 `ohos/build-profile.json5` 保持无签名状态。
+
+```powershell
+python harmony/build.py --reuse-native --signed
+```
+
+构建本地签名的发布版请执行 `python harmony/build.py --release --signed`。首次完整构建成功后，若原生代码、适配补丁、SDK 和依赖均未变化，可使用 `--reuse-native` 复用原生库。否则请去掉该参数完整重编。
+
+### 5. 安装与真机验证
+
+本地签名的发布版请执行 `python harmony/device.py --release`。签名调试版请执行下面的命令。
+
+```powershell
+python harmony/device.py
+```
+
+脚本会校验签名包，安装或更新 `com.follow.hmclash`，启动应用并在 7 秒后检查进程、页面导航和四次核心响应。只复查已安装版本的启动状态时，执行 `python harmony/device.py --launch-only`。
+
+**可选的系统 VPN 测试**需要 API 22 或更高版本。先阅读[真机测试步骤](harmony/PLAN.md)，再执行 `python harmony/build.py --signed --vpn-test` 并用 `python harmony/device.py` 重新安装。手动启动 VPN 可能替换当前 VPN，改变整机路由和 DNS。测试结束后关闭 VPN，按第 4、5 步恢复安全模式。
+
+## 致谢与许可
+
+HMClash 移植自 [FlClash](https://github.com/concord-net/FlClash)，使用 [mihomo](https://github.com/MetaCubeX/mihomo) 核心和 [MetaCubeX 规则数据](https://github.com/MetaCubeX/meta-rules-dat)。
+项目采用 [GNU GPL v3.0 许可证](LICENSE)。

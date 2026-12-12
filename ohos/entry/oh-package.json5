@@ -1,0 +1,12 @@
+
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "HMClash Flutter host and VPN extension",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "libhmvpn.so": "file:./src/main/cpp/types/libhmvpn"
+  },
+}

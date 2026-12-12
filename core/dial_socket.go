@@ -1,4 +1,4 @@
-//go:build !android && !windows
+//go:build !android && !ohos && !windows
 
 package core
 

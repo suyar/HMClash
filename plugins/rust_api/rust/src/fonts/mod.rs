@@ -1,7 +1,7 @@
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod android;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -15,7 +15,7 @@ use std::collections::HashSet;
 pub fn system_families() -> Result<Vec<String>, String> {
     #[cfg(target_os = "android")]
     let families = android::families()?;
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     let families = linux::families()?;
     #[cfg(target_os = "macos")]
     let families = macos::families();
@@ -23,7 +23,7 @@ pub fn system_families() -> Result<Vec<String>, String> {
     let families = windows::families()?;
     #[cfg(not(any(
         target_os = "android",
-        target_os = "linux",
+        all(target_os = "linux", not(target_env = "ohos")),
         target_os = "macos",
         windows
     )))]

@@ -1324,6 +1324,31 @@ class AppLocalizationsKo extends AppLocalizations {
   String get bypassDomainDesc => '우회 도메인은 시스템 프록시가 켜져 있을 때만 적용됩니다.';
 
   @override
+  String get geoSource => '데이터베이스 출처';
+
+  @override
+  String get geoSourceFollow => 'FlClash 따르기';
+
+  @override
+  String get geoSourceSubscription => '구독 우선';
+
+  @override
+  String get geoSourceCustom => '사용자 지정';
+
+  @override
+  String get geoSourceFollowHint => 'FlClash 공통 URL 사용';
+
+  @override
+  String get geoSourceSubscriptionHint => '구독에 URL이 없으면 공통 URL 사용';
+
+  @override
+  String get geoSourceCustomHint => '아래 데이터베이스를 눌러 다운로드 URL 설정';
+
+  @override
+  String get harmonyVpnLimits =>
+      '이 HarmonyOS 버전은 VPN을 통해 트래픽을 전송합니다. 시스템 프록시, 도메인 제외 및 앱의 VPN 우회는 지원하지 않습니다. 최대 MTU는 1500바이트입니다.';
+
+  @override
   String get bypassLocalWindowsOnly => 'Windows 전용: 점이 없는 호스트 이름';
 
   @override

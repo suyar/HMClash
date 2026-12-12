@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/plugins/harmony.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,20 +15,24 @@ class AppPath {
   Completer<Directory> cacheDir = Completer();
 
   @visibleForTesting
-  static Future<Directory> Function() supportDirectory =
-      getApplicationSupportDirectory;
+  static Future<Directory> Function() supportDirectory = system.isHarmony
+      ? () => HarmonyHost.directory('files')
+      : getApplicationSupportDirectory;
 
   @visibleForTesting
-  static Future<Directory> Function() temporaryDirectory =
-      getTemporaryDirectory;
+  static Future<Directory> Function() temporaryDirectory = system.isHarmony
+      ? () => HarmonyHost.directory('temp')
+      : getTemporaryDirectory;
 
   @visibleForTesting
-  static Future<Directory> Function() cacheDirectory =
-      getApplicationCacheDirectory;
+  static Future<Directory> Function() cacheDirectory = system.isHarmony
+      ? () => HarmonyHost.directory('cache')
+      : getApplicationCacheDirectory;
 
   @visibleForTesting
-  static Future<Directory?> Function() downloadDirectory =
-      getDownloadsDirectory;
+  static Future<Directory?> Function() downloadDirectory = system.isHarmony
+      ? () async => null
+      : getDownloadsDirectory;
 
   AppPath._internal() {
     _bind();

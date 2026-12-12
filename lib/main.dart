@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/pages/error.dart';
+import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_api/rust_api.dart';
@@ -19,12 +21,15 @@ void main() {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
-      if (Platform.isWindows || Platform.isLinux) {
+      if (system.isHarmony || Platform.isWindows || Platform.isLinux) {
         SharedPreferencesStorePlatform.instance = AtomicFilePreferencesStore(
           appPath.sharedPreferencesPath,
         );
       }
       FlutterError.onError = (details) {
+        if (system.isHarmony && safeModeBuild) {
+          HarmonyHost.diagnose('Flutter', details.exception, details.stack);
+        }
         Future.microtask(() {
           commonPrint.log(
             'exception: ${details.exception} stack: ${details.stack}',
@@ -35,6 +40,10 @@ void main() {
       try {
         await RustLib.init();
         final version = await system.init();
+        if (system.isHarmony &&
+            const bool.fromEnvironment('HARMONY_IPC_TEST')) {
+          await HarmonyVpn.verifyIpc();
+        }
         final container = await bootstrap.init(version);
         await FlClashHttpOverrides.trustCoreRoots();
         HttpOverrides.global = FlClashHttpOverrides(container);
@@ -46,6 +55,9 @@ void main() {
           ),
         );
       } catch (e, s) {
+        if (system.isHarmony && safeModeBuild) {
+          HarmonyHost.diagnose('Bootstrap', e, s);
+        }
         runApp(initFailureApp(e, s));
         unawaited(window?.showInitFailure(onExit: _exitAfterInitFailure));
       }

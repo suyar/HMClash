@@ -13,13 +13,16 @@ enum SupportPlatform {
   Windows,
   MacOS,
   Linux,
-  Android;
+  Android,
+  HarmonyOS;
 
   static SupportPlatform get currentPlatform {
     if (system.isWindows) {
       return SupportPlatform.Windows;
     } else if (system.isMacOS) {
       return SupportPlatform.MacOS;
+    } else if (system.isHarmony) {
+      return SupportPlatform.HarmonyOS;
     } else if (Platform.isLinux) {
       return SupportPlatform.Linux;
     } else if (system.isAndroid) {
@@ -467,7 +470,7 @@ enum DashboardWidget {
   currentOutbound,
   networkSpeed,
   outboundMode,
-  vpnButton(platforms: [SupportPlatform.Android]),
+  vpnButton(platforms: [SupportPlatform.Android, SupportPlatform.HarmonyOS]),
   networkTakeover(platforms: desktopPlatforms),
   serviceStatus,
   profiles,
@@ -514,6 +517,8 @@ enum IpQualitySource {
 enum IpQualitySourceStatus { noType, timeout, rateLimited, failed, ipMismatch }
 
 enum GeodataLoader { standard, memconservative }
+
+enum HarmonyGeoSource { follow, subscription, custom }
 
 enum GeoResource {
   @JsonValue('mmdb')

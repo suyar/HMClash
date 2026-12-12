@@ -1377,6 +1377,33 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les domaines contournés ne s’appliquent que si le proxy système est activé.';
 
   @override
+  String get geoSource => 'Source des bases de données';
+
+  @override
+  String get geoSourceFollow => 'Suivre FlClash';
+
+  @override
+  String get geoSourceSubscription => 'Priorité à l’abonnement';
+
+  @override
+  String get geoSourceCustom => 'Personnalisée';
+
+  @override
+  String get geoSourceFollowHint => 'Utiliser les URL globales de FlClash';
+
+  @override
+  String get geoSourceSubscriptionHint =>
+      'Utiliser les URL de l’abonnement et compléter avec les URL globales';
+
+  @override
+  String get geoSourceCustomHint =>
+      'Touchez une base de données pour définir son URL de téléchargement';
+
+  @override
+  String get harmonyVpnLimits =>
+      'Cette version pour HarmonyOS achemine le trafic via le VPN. Le proxy système et les exclusions de domaines et d’applications sont indisponibles. La MTU est limitée à 1500 octets.';
+
+  @override
   String get bypassLocalWindowsOnly =>
       'Windows uniquement : noms d’hôte sans point';
 

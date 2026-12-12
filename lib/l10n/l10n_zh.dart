@@ -1317,6 +1317,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bypassDomainDesc => '排除域名仅在系统代理启用时生效。';
 
   @override
+  String get geoSource => '数据库来源';
+
+  @override
+  String get geoSourceFollow => '跟随 FlClash';
+
+  @override
+  String get geoSourceSubscription => '优先使用订阅';
+
+  @override
+  String get geoSourceCustom => '自定义来源';
+
+  @override
+  String get geoSourceFollowHint => '使用 FlClash 的全局地址';
+
+  @override
+  String get geoSourceSubscriptionHint => '使用订阅提供的地址，缺项沿用全局地址';
+
+  @override
+  String get geoSourceCustomHint => '点按下方数据库，分别设置下载地址';
+
+  @override
+  String get harmonyVpnLimits =>
+      '此鸿蒙版本通过 VPN 路由流量，暂不支持系统代理、排除域名和应用绕过 VPN。MTU 上限为 1500 字节。';
+
+  @override
   String get bypassLocalWindowsOnly => '仅 Windows：不带点的内网主机名';
 
   @override

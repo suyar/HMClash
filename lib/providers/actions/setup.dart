@@ -341,6 +341,11 @@ class SetupAction extends _$SetupAction {
     ref.read(runningVpnOptionsProvider.notifier).value = running
         ? vpnOptions
         : null;
+    if (system.isHarmony) {
+      ref.read(routeTrackerProvider.notifier)
+        ..bumpHostEpoch()
+        ..resync();
+    }
   }
 
   bool _isUnanswered(Object error) =>
@@ -407,8 +412,15 @@ class SetupAction extends _$SetupAction {
         return;
       }
       final networkSetting = ref.read(networkSettingProvider);
+      final patch = system.isHarmony
+          ? patchConfig.copyWith(
+              geoXUrl: patchConfig.resolveGeoUrls(
+                ref.read(activeGeoLinksProvider),
+              ),
+            )
+          : patchConfig;
       await _core.updateConfig(
-        _effectivePatchConfig(patchConfig).toUpdateParams(
+        _effectivePatchConfig(patch).toUpdateParams(
           authentication: networkSetting.authentication.credentials,
           options: ref.read(coreOptionsProvider),
         ),
@@ -560,6 +572,7 @@ class SetupAction extends _$SetupAction {
   Future<BuiltProfile> getProfile({
     required SetupState setupState,
     required PatchClashConfig patchConfig,
+    bool applying = false,
   }) async {
     final profileId = setupState.profileId;
     if (profileId == null) {
@@ -570,7 +583,10 @@ class SetupAction extends _$SetupAction {
               .read(networkSettingProvider)
               .authentication
               .credentials,
-        ),
+        )..addAll({
+          if (system.isHarmony)
+            'geox-url': patchConfig.resolveGeoUrls(const {}).raw,
+        }),
       );
       return (
         yaml: yaml,
@@ -605,6 +621,20 @@ class SetupAction extends _$SetupAction {
             ),
           }
         : profileBase?.base.config ?? await _core.readConfig(profileId);
+    if (system.isHarmony) {
+      final links = subscriptionGeoUrls(
+        setupState.profileType,
+        rawConfig['geox-url'],
+      );
+      if (applying) {
+        ref
+            .read(activeGeoLinksProvider.notifier)
+            .setForProfile(profileId, links);
+      }
+      patchConfig = patchConfig.copyWith(
+        geoXUrl: patchConfig.resolveGeoUrls(links),
+      );
+    }
     final proxyGroups = isCustom ? setupState.proxyGroups : <ProxyGroup>[];
     final rules = isCustom ? setupState.rules : <Rule>[];
     if (hasScript) {
@@ -854,7 +884,11 @@ class SetupAction extends _$SetupAction {
     final realProfile = await globalState.safeRun(() async {
       final state = await ref.read(setupStateProvider(profile?.id).future);
       setupState = state;
-      return getProfile(setupState: state, patchConfig: realPatchConfig);
+      return getProfile(
+        setupState: state,
+        patchConfig: realPatchConfig,
+        applying: true,
+      );
     }, title: 'build profile');
     final profileFailed = realProfile == null;
     final setupParams = _setupParams.copyWith(base: realProfile?.base);
@@ -913,6 +947,9 @@ class SetupAction extends _$SetupAction {
               params: setupParams,
               preloadInvoke: preloadInvoke,
             );
+            if (system.isHarmony && !profileFailed && profile != null) {
+              commonPrint.log('Harmony profile applied');
+            }
           } on CoreMethodException catch (error) {
             if (error.code != 'config_rejected') {
               rethrow;

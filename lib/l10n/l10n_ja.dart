@@ -1325,6 +1325,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String get bypassDomainDesc => '除外ドメインはシステムプロキシが有効な場合のみ適用されます。';
 
   @override
+  String get geoSource => 'データベースの取得元';
+
+  @override
+  String get geoSourceFollow => 'FlClash に従う';
+
+  @override
+  String get geoSourceSubscription => '購読を優先';
+
+  @override
+  String get geoSourceCustom => 'カスタム';
+
+  @override
+  String get geoSourceFollowHint => 'FlClash の共通 URL を使用します';
+
+  @override
+  String get geoSourceSubscriptionHint => '購読で指定のない項目には共通 URL を使用します';
+
+  @override
+  String get geoSourceCustomHint => '下のデータベースをタップして URL を設定します';
+
+  @override
+  String get harmonyVpnLimits =>
+      'この HarmonyOS 版では VPN 経由で通信します。システムプロキシ、ドメインの除外、アプリの VPN 回避は未対応です。MTU の上限は 1500 バイトです。';
+
+  @override
   String get bypassLocalWindowsOnly => 'Windows のみ：ドットを含まないホスト名';
 
   @override

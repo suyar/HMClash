@@ -15,17 +15,17 @@ ropey = { version = "1.6.1", default-features = false, features = ["simd"] }
 
 # The IPC server exists so a desktop Core process can talk to the app. Android
 # loads the Core in-process, so nothing below is built into the Android library.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_env = "ohos")))'.dependencies]
 interprocess = { version = "2", features = ["tokio"] }
 tokio = { version = "1.36", features = ["io-util", "macros", "rt", "sync", "time"] }
 global-hotkey = "0.8"
 
-[target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
+[target.'cfg(all(unix, not(any(target_os = "android", target_env = "ohos"))))'.dependencies]
 libc = "0.2"
 
 # rquickjs ships pre-generated bindings for every target this project builds
 # except the Android ones, which have to be generated during the build.
-[target.'cfg(target_os = "android")'.dependencies]
+[target.'cfg(any(target_os = "android", target_env = "ohos"))'.dependencies]
 rquickjs = { version = "0.12", default-features = false, features = ["bindgen"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -57,7 +57,7 @@ objc2-service-management = { version = "0.3", default-features = false, features
   "objc2-foundation",
 ] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
 ksni = { version = "0.3", default-features = false, features = ["tokio"] }
 futures-util = { version = "0.3", default-features = false }
 gdk-sys = "0.18"

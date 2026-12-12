@@ -52,6 +52,12 @@ func handleUpdateGeoData(params GeoUpdateParams) error {
 	if !claimGeoUpdate(geoType) {
 		return fmt.Errorf("geo update already in progress: %s", geoType)
 	}
+	if harmonyOS && params.URL != "" {
+		// A manual refresh can arrive before the debounced profile apply.
+		configMu.Lock()
+		setGeoResourceUrl(geoType, params.URL)
+		configMu.Unlock()
+	}
 	safeGo("updateGeoData("+geoType+")", func() {
 		defer releaseGeoUpdate(geoType)
 		if err := resource.update(); err != nil {

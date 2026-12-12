@@ -209,6 +209,7 @@ type ClearEffectParams struct {
 
 type GeoUpdateParams struct {
 	Type string `json:"type"`
+	URL  string `json:"url,omitempty"`
 }
 
 type ProxiesParams struct {

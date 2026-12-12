@@ -34,6 +34,7 @@ match a task against the skill `name` and `description`, then load the full inst
   surfaces, async feedback, and user-facing interactions.
 - `core-platform`: Core lifecycle/process ownership, Android services, Go event delivery, desktop IPC, platform
   managers, build hooks, system proxy, tray, VPN/TUN, and the Windows and Linux Helper.
+- `harmony-release`: upstream FlClash release comparison, HarmonyOS build overlays, isolated signing and hardware checks.
 - `ui-performance`: dropped frames, slow pages and transitions, UI-thread and raster load, isolate decisions, and the
   probes that measure them.
 - `test-scope`: which checks a change runs and on which machine, across Dart, Go, Rust, Android, desktop and CI
