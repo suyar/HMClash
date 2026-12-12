@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -10,6 +11,14 @@ import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony.dart';
+
+typedef _Post =
+    Pointer<NativeFunction<Int8 Function(Int64, Pointer<Dart_CObject>)>>;
+typedef HarmonyVpnStream = ({
+  Stream<Uint8List> bytes,
+  void Function(String) write,
+  void Function() close,
+});
 
 class HarmonyVpn {
   static const enabled = bool.fromEnvironment('HARMONY_VPN');
@@ -26,32 +35,20 @@ class HarmonyVpn {
   );
 
   static Future<void> verifyIpc() async {
-    final directory = (await HarmonyHost.directory('temp')).path;
-    final native = DynamicLibrary.open('libhmcore.so');
-    final start = native
-        .lookupFunction<
-          Int32 Function(Pointer<Utf8>),
-          int Function(Pointer<Utf8>)
-        >('HMProbe');
-    final stop = native.lookupFunction<Void Function(), void Function()>(
+    final start = _native.lookupFunction<Int32 Function(), int Function()>(
+      'HMProbe',
+    );
+    final stop = _native.lookupFunction<Void Function(), void Function()>(
       'HMStop',
     );
-    if (using((arena) => start(directory.toNativeUtf8(allocator: arena))) !=
-        1) {
+    if (start() != 1) {
       throw StateError('VPN IPC server unavailable');
     }
     final probe = HarmonyVpn((_) {}, () {});
     try {
-      final address = InternetAddress(
-        '$directory/hm-probe.sock',
-        type: InternetAddressType.unix,
-      );
-      final socket = await Socket.connect(
-        address,
-        0,
-        timeout: const Duration(seconds: 2),
-      );
-      await probe.handshake(socket);
+      if (!await probe.attach(probe: true)) {
+        throw StateError('VPN IPC handshake failed');
+      }
       await Future.wait(
         List.generate(8, (i) async {
           final result = await probe.invoke(
@@ -75,57 +72,71 @@ class HarmonyVpn {
   final void Function(Uint8List) onEvent;
   final void Function() onStopped;
   final _pending = <String, Completer<Uint8List>>{};
-  Socket? _socket;
+  static final _native = DynamicLibrary.open('libhmcore.so');
+  static final _connect = _native
+      .lookupFunction<
+        Void Function(_Post, Int64, Int32),
+        void Function(_Post, int, int)
+      >('HMConnect');
+  static final _write = _native
+      .lookupFunction<
+        Int32 Function(Int64, Pointer<Utf8>),
+        int Function(int, Pointer<Utf8>)
+      >('HMWrite');
+  static final _disconnect = _native
+      .lookupFunction<Void Function(Int64), void Function(int)>('HMDisconnect');
+
+  HarmonyVpnStream? _socket;
   bool get active => _socket != null;
 
-  Future<bool> attach() async {
+  Future<bool> attach({bool probe = false}) async {
     if (active) return true;
-    final path = (await HarmonyHost.directory('files')).path;
-    final address = InternetAddress(
-      '$path/harmony-vpn.sock',
-      type: InternetAddressType.unix,
-    );
-    final Socket socket;
-    try {
-      socket = await Socket.connect(
-        address,
-        0,
-        timeout: const Duration(seconds: 1),
-      );
-    } on SocketException {
-      return false;
-    }
-    return handshake(socket);
+    final inbox = ReceivePort();
+    final port = inbox.sendPort.nativePort;
+    _connect(NativeApi.postCObject, port, probe ? 1 : 0);
+    return handshake((
+      bytes: inbox.cast<Uint8List>().takeWhile((data) => data.isNotEmpty),
+      write: (line) {
+        final ok = using(
+          (arena) => _write(port, line.toNativeUtf8(allocator: arena)),
+        );
+        if (ok != 1) throw StateError('VPN request unavailable');
+      },
+      close: () {
+        _disconnect(port);
+        inbox.close();
+      },
+    ));
   }
 
-  Future<bool> handshake(Socket socket) async {
+  Future<bool> handshake(HarmonyVpnStream socket) async {
     if (active) {
-      socket.destroy();
+      socket.close();
       throw StateError('VPN already connected');
     }
-    final ready = Completer<void>();
+    final ready = Completer<bool>();
     void closed() {
-      socket.destroy();
+      socket.close();
       if (!ready.isCompleted) {
-        ready.completeError(StateError('VPN handshake failed'));
+        ready.complete(false);
       }
-      if (_socket != socket) return;
+      if (_socket?.bytes != socket.bytes) return;
       _socket = null;
       _failPending();
       onStopped();
     }
 
     utf8.decoder
-        .bind(socket)
+        .bind(socket.bytes)
         .transform(const LineSplitter())
         .listen(
           (line) {
             if (line == 'ready true' && !ready.isCompleted) {
               _socket = socket;
-              ready.complete();
+              ready.complete(true);
               return;
             }
-            if (_socket != socket) return;
+            if (_socket?.bytes != socket.bytes) return;
             final index = line.indexOf(' ');
             if (index < 1) return;
             final id = line.substring(0, index);
@@ -141,10 +152,9 @@ class HarmonyVpn {
           cancelOnError: true,
         );
     try {
-      await ready.future.timeout(const Duration(seconds: 2));
-      return active;
+      return await ready.future.timeout(const Duration(seconds: 2)) && active;
     } catch (_) {
-      socket.destroy();
+      socket.close();
       rethrow;
     }
   }
@@ -162,7 +172,7 @@ class HarmonyVpn {
     final reply = Completer<Uint8List>();
     _pending[id] = reply;
     try {
-      _socket!.add(utf8.encode('${jsonEncode(call)}\n'));
+      _socket!.write('${jsonEncode(call)}\n');
       return await reply.future.timeout(const Duration(minutes: 10));
     } finally {
       _pending.remove(id);
@@ -223,7 +233,7 @@ class HarmonyVpn {
   void detach() {
     final socket = _socket;
     _socket = null;
-    socket?.destroy();
+    socket?.close();
     _failPending();
   }
 }

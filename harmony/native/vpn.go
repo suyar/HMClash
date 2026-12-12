@@ -177,18 +177,15 @@ func runTunnel(fd int, params string) {
 	if !started {
 		return
 	}
-	startIPC(filepath.Join(opts.Home, "harmony-vpn.sock"))
+	startIPC(false)
 }
 
-func startIPC(path string) {
-	if file, err := os.Lstat(path); err == nil && file.Mode()&os.ModeSocket != 0 {
-		_ = os.Remove(path)
-	}
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+func startIPC(probe bool) {
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: ipcName(probe), Net: "unix"})
 	if err != nil {
 		return
 	}
-	if os.Chmod(path, 0600) != nil || !phase.CompareAndSwap(1, 2) {
+	if !phase.CompareAndSwap(1, 2) {
 		_ = ln.Close()
 		return
 	}
@@ -199,19 +196,23 @@ func startIPC(path string) {
 			if err != nil {
 				return
 			}
+			if !sameApp(c) {
+				_ = c.Close()
+				continue
+			}
 			serve(ln, c)
 		}
 	}()
 }
 
 //export HMProbe
-func HMProbe(dir *C.char) C.int {
+func HMProbe() C.int {
 	tunnelLock.Lock()
 	defer tunnelLock.Unlock()
 	if !phase.CompareAndSwap(0, 1) {
 		return 0
 	}
-	startIPC(filepath.Join(C.GoString(dir), "hm-probe.sock"))
+	startIPC(true)
 	if phase.Load() != 2 {
 		phase.Store(0)
 		return 0

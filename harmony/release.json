@@ -1,7 +1,7 @@
 {
   "upstream": "concord-net/FlClash",
   "tag": "v0.9.5",
-  "versionCode": 2026110401,
+  "versionCode": 2026110402,
   "goVersion": "go1.27.2",
   "published": "2026-11-26T08:31:49Z",
   "commit": "deba70d80d2af509171f9c6465de9d14719f0399",
