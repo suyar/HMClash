@@ -15,7 +15,7 @@ An open-source proxy client for HarmonyOS, built on [FlClash](https://github.com
 ## Project status
 
 HMClash is in development. This branch targets **ARM64 phones** and uses [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5) as its baseline.
-The [HMClash v0.9.5 revision 2 release](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+2) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. System VPN support is experimental and requires API 22 or later.
+The [HMClash v0.9.5 VPN resume fix](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+2-resume) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. System VPN support is experimental and requires API 22 or later.
 
 The `com.follow.hmclash` build has passed launch and core response checks on a Huawei Mate X5 running HarmonyOS 7.0 (API 26).
 See the [validation log](harmony/VALIDATION.md) for the current build’s test results and open cases.
@@ -58,10 +58,10 @@ The first build needs network access for GitHub submodules, Flutter OH on GitCod
 
 If your Git checkout already contains `harmony/build.py`, open the repository root and skip to step 2.
 
-HarmonyOS development and releases use the default branch `ohos`. The `main` branch tracks upstream FlClash. To reproduce the published build, clone the release tag below. To work on the latest HarmonyOS changes, replace `hmclash/v0.9.5+2` with `ohos`. The build also needs the upstream `v0.9.5` tag and both Git submodules.
+HarmonyOS development and releases use the default branch `ohos`. The `main` branch tracks upstream FlClash. To reproduce the published build, clone the release tag below. To work on the latest HarmonyOS changes, replace `hmclash/v0.9.5+2-resume` with `ohos`. The build also needs the upstream `v0.9.5` tag and both Git submodules.
 
 ```powershell
-git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2 https://github.com/suyar/HMClash.git HMClash
+git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2-resume https://github.com/suyar/HMClash.git HMClash
 Set-Location HMClash
 ```
 

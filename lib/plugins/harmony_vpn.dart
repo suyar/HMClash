@@ -67,10 +67,11 @@ class HarmonyVpn {
     }
   }
 
-  HarmonyVpn(this.onEvent, this.onStopped);
+  HarmonyVpn(this.onEvent, this.onStopped, {this.reconnect});
 
   final void Function(Uint8List) onEvent;
   final void Function() onStopped;
+  final HarmonyVpnStream Function()? reconnect;
   final _pending = <String, Completer<Uint8List>>{};
   static final _native = DynamicLibrary.open('libhmcore.so');
   static final _connect = _native
@@ -87,14 +88,22 @@ class HarmonyVpn {
       .lookupFunction<Void Function(Int64), void Function(int)>('HMDisconnect');
 
   HarmonyVpnStream? _socket;
-  bool get active => _socket != null;
+  Completer<bool>? _recovery;
+  var _waitingForResume = false;
+  var _visible = true;
+  var _generation = 0;
+  bool get active => _socket != null || _recovery != null;
 
   Future<bool> attach({bool probe = false}) async {
-    if (active) return true;
+    if (_socket != null) return true;
+    return _recovery?.future ?? handshake(open(probe: probe));
+  }
+
+  static HarmonyVpnStream open({bool probe = false}) {
     final inbox = ReceivePort();
     final port = inbox.sendPort.nativePort;
     _connect(NativeApi.postCObject, port, probe ? 1 : 0);
-    return handshake((
+    return (
       bytes: inbox.cast<Uint8List>().takeWhile((data) => data.isNotEmpty),
       write: (line) {
         final ok = using(
@@ -106,24 +115,22 @@ class HarmonyVpn {
         _disconnect(port);
         inbox.close();
       },
-    ));
+    );
   }
 
   Future<bool> handshake(HarmonyVpnStream socket) async {
-    if (active) {
+    if (_socket != null) {
       socket.close();
       throw StateError('VPN already connected');
     }
+    final generation = _generation;
     final ready = Completer<bool>();
     void closed() {
-      socket.close();
       if (!ready.isCompleted) {
         ready.complete(false);
       }
-      if (_socket?.bytes != socket.bytes) return;
-      _socket = null;
-      _failPending();
-      onStopped();
+      _lost(socket);
+      socket.close();
     }
 
     utf8.decoder
@@ -131,6 +138,7 @@ class HarmonyVpn {
         .transform(const LineSplitter())
         .listen(
           (line) {
+            if (generation != _generation) return;
             if (line == 'ready true' && !ready.isCompleted) {
               _socket = socket;
               ready.complete(true);
@@ -152,10 +160,80 @@ class HarmonyVpn {
           cancelOnError: true,
         );
     try {
-      return await ready.future.timeout(const Duration(seconds: 2)) && active;
+      return await ready.future.timeout(const Duration(seconds: 2)) &&
+          _socket?.bytes == socket.bytes;
     } catch (_) {
+      if (!ready.isCompleted) ready.complete(false);
       socket.close();
       rethrow;
+    }
+  }
+
+  void _lost(HarmonyVpnStream socket) {
+    if (_socket?.bytes != socket.bytes) return;
+    _socket = null;
+    _failPending();
+    if (reconnect == null) {
+      onStopped();
+      return;
+    }
+    if (_recovery != null) return;
+    _recovery = Completer<bool>();
+    unawaited(_recover(_recovery!));
+  }
+
+  Future<void> _recover(Completer<bool> attempt) async {
+    for (var i = 0; i < 3; i++) {
+      if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (_recovery != attempt) return;
+      if (!_visible) {
+        _waitingForResume = true;
+        return;
+      }
+      try {
+        await handshake(reconnect!());
+      } on Exception {
+        // The extension can still be waking up when the UI resumes.
+      }
+      if (_recovery != attempt) return;
+      if (_socket != null) {
+        _recovery = null;
+        attempt.complete(true);
+        return;
+      }
+    }
+    if (!_visible) {
+      _waitingForResume = true;
+      return;
+    }
+    _recovery = null;
+    attempt.complete(false);
+    onStopped();
+  }
+
+  void setVisible(bool visible) {
+    if (_visible == visible) return;
+    _visible = visible;
+    if (!visible) return;
+    final attempt = _recovery;
+    if (attempt != null && _waitingForResume) {
+      _waitingForResume = false;
+      unawaited(_recover(attempt));
+    } else if (attempt == null && _socket != null && reconnect != null) {
+      unawaited(_checkConnection(_socket!));
+    }
+  }
+
+  Future<void> _checkConnection(HarmonyVpnStream socket) async {
+    // CoreLib allocates positive request IDs. Reserve zero for the resume check.
+    const ping = CoreMethodCall(id: '0', method: CoreMethod.coreInitialized);
+    if (_pending.containsKey(ping.id)) return;
+    try {
+      await invoke(ping, timeout: const Duration(seconds: 3));
+    } catch (_) {
+      if (!_visible || _socket?.bytes != socket.bytes) return;
+      _lost(socket);
+      socket.close();
     }
   }
 
@@ -166,14 +244,23 @@ class HarmonyVpn {
     _pending.clear();
   }
 
-  Future<Uint8List> invoke(CoreMethodCall call) async {
+  Future<Uint8List> invoke(
+    CoreMethodCall call, {
+    Duration timeout = const Duration(minutes: 10),
+  }) async {
+    final recovery = _recovery;
+    if (recovery != null && !await recovery.future) {
+      throw StateError('VPN connection lost');
+    }
+    final socket = _socket;
+    if (socket == null) throw StateError('VPN connection lost');
     final id = call.id!;
     if (_pending.containsKey(id)) throw StateError('Duplicate Core request ID');
     final reply = Completer<Uint8List>();
     _pending[id] = reply;
     try {
-      _socket!.write('${jsonEncode(call)}\n');
-      return await reply.future.timeout(const Duration(minutes: 10));
+      socket.write('${jsonEncode(call)}\n');
+      return await reply.future.timeout(timeout);
     } finally {
       _pending.remove(id);
     }
@@ -231,6 +318,10 @@ class HarmonyVpn {
   }
 
   void detach() {
+    _generation++;
+    _waitingForResume = false;
+    _recovery?.complete(false);
+    _recovery = null;
     final socket = _socket;
     _socket = null;
     socket?.close();

@@ -25,6 +25,13 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   @override
   void initState() {
     super.initState();
+    if (system.isHarmony) {
+      ref.listenManual(
+        appVisibleProvider,
+        (_, visible) => service?.setHarmonyVisible(visible),
+        fireImmediately: true,
+      );
+    }
     ref.listenManual(appSettingProvider.select((state) => state.hidden), (
       prev,
       next,

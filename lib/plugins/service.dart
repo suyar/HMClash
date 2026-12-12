@@ -64,7 +64,10 @@ class Service {
         _dispatch('VPN closed', (listener) => listener.onServiceStopped());
       }
     },
+    reconnect: HarmonyVpn.open,
   );
+
+  void setHarmonyVisible(bool visible) => _vpn.setVisible(visible);
 
   int _commandRevision = 0;
   bool _startRequested = false;

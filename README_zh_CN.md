@@ -15,7 +15,7 @@
 ## 项目进展
 
 HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线为 [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5)。
-[HMClash v0.9.5 修订版 2 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+2)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
+[HMClash v0.9.5 锁屏恢复修复版发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+2-resume)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
 
 `com.follow.hmclash` 已在华为 Mate X5（HarmonyOS 7.0，API 26）上通过启动和核心响应检查。
 当前版本的测试结果与待验证项见[真机验证记录](harmony/VALIDATION.md)。
@@ -58,10 +58,10 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 
 已有包含 `harmony/build.py` 的 Git 工作区时，进入仓库根目录，直接执行第 2 步。
 
-鸿蒙开发和发版统一使用默认分支 `ohos`，`main` 跟踪 FlClash 上游主分支。复现已发布版本时，按下方命令克隆发布标签。开发鸿蒙版时，将命令中的 `hmclash/v0.9.5+2` 换成 `ohos`。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
+鸿蒙开发和发版统一使用默认分支 `ohos`，`main` 跟踪 FlClash 上游主分支。复现已发布版本时，按下方命令克隆发布标签。开发鸿蒙版时，将命令中的 `hmclash/v0.9.5+2-resume` 换成 `ohos`。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
 
 ```powershell
-git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2 https://github.com/suyar/HMClash.git HMClash
+git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2-resume https://github.com/suyar/HMClash.git HMClash
 Set-Location HMClash
 ```
 

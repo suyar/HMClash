@@ -10,8 +10,150 @@ import 'package:fl_clash/plugins/harmony.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _VpnPeer {
+  final input = StreamController<Uint8List>();
+  final requests = <String>[];
+
+  HarmonyVpnStream open() => (
+    bytes: input.stream,
+    write: (line) => requests.add((jsonDecode(line) as Map)['id'] as String),
+    close: () => unawaited(input.close()),
+  );
+
+  void send(String line) => input.add(utf8.encode('$line\n'));
+
+  Future<void> join(HarmonyVpn vpn) async {
+    final joined = vpn.handshake(open());
+    send('ready true');
+    expect(await joined, isTrue);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Harmony VPN screen lock', () {
+    const call = CoreMethodCall(id: '1', method: CoreMethod.coreInitialized);
+    late _VpnPeer first;
+    late _VpnPeer next;
+    late HarmonyVpn vpn;
+    late int stops;
+    late int attempts;
+
+    setUp(() {
+      first = _VpnPeer();
+      next = _VpnPeer();
+      attempts = stops = 0;
+      vpn = HarmonyVpn(
+        (_) {},
+        () => stops++,
+        reconnect: () {
+          attempts++;
+          return next.open();
+        },
+      );
+      addTearDown(vpn.detach);
+    });
+
+    test(
+      'resumes on the original extension after background IPC loss',
+      () async {
+        await first.join(vpn);
+        vpn.setVisible(false);
+        final old = expectLater(vpn.invoke(call), throwsStateError);
+        await first.input.close();
+        await old;
+        expect(vpn.active, isTrue);
+        expect(attempts, 0);
+        final reply = vpn.invoke(call);
+        vpn.setVisible(true);
+        vpn.setVisible(false);
+        vpn.setVisible(true);
+        expect(attempts, 1);
+        next.send('ready true');
+        await Future<void>.delayed(Duration.zero);
+        expect(next.requests, ['1']);
+        next.send('1 {"result":true}');
+        expect(jsonDecode(utf8.decode(await reply)), {'result': true});
+        expect(stops, 0);
+      },
+    );
+
+    test('a healthy connection keeps its event stream after wake', () async {
+      await first.join(vpn);
+      vpn.setVisible(false);
+      vpn.setVisible(true);
+      expect(first.requests, ['0']);
+      first.send('0 {"result":true}');
+      await Future<void>.delayed(Duration.zero);
+      expect(attempts, 0);
+      expect(stops, 0);
+    });
+
+    testWidgets('a silent connection is replaced on wake', (tester) async {
+      await first.join(vpn);
+      vpn.setVisible(false);
+      vpn.setVisible(true);
+      await tester.pump(const Duration(seconds: 3));
+      expect(attempts, 1);
+      next.send('ready true');
+      await tester.pump();
+      expect(await vpn.attach(), isTrue);
+      expect(stops, 0);
+    });
+
+    test('stop before wake cancels queued requests and reconnects', () async {
+      await first.join(vpn);
+      vpn.setVisible(false);
+      await first.input.close();
+      final queued = expectLater(vpn.invoke(call), throwsStateError);
+      vpn.detach();
+      vpn.setVisible(true);
+      await queued;
+      expect(attempts, 0);
+      expect(vpn.active, isFalse);
+      expect(stops, 0);
+    });
+
+    test('stop during recovery ignores a late handshake', () async {
+      await first.join(vpn);
+      await first.input.close();
+      final reply = expectLater(vpn.invoke(call), throwsStateError);
+      vpn.detach();
+      next.send('ready true');
+      await next.input.close();
+      await reply;
+      expect(vpn.active, isFalse);
+      expect(stops, 0);
+    });
+
+    test(
+      'a revoked extension reports one stop after bounded retries',
+      () async {
+        vpn = HarmonyVpn(
+          (_) {},
+          () => stops++,
+          reconnect: () {
+            attempts++;
+            return (
+              bytes: const Stream<Uint8List>.empty(),
+              write: (_) {},
+              close: () {},
+            );
+          },
+        );
+        addTearDown(vpn.detach);
+        await first.join(vpn);
+        vpn.setVisible(false);
+        await first.input.close();
+        vpn.setVisible(true);
+        expect(await vpn.attach(), isFalse);
+        expect(attempts, 3);
+        expect(stops, 1);
+        expect(vpn.active, isFalse);
+      },
+    );
+  });
 
   test('Harmony VPN applies device limits without rewriting preferences', () {
     const original = VpnOptions(

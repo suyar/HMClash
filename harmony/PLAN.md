@@ -57,6 +57,7 @@ python harmony/device.py --require-ipc
 1. 本地回环。先在默认包创建 `HM-Offline-Test` 自定义配置。添加 `HM-Offline` 策略组，放入 DIRECT 和 REJECT 并选择 DIRECT。保持本地端口 7890、局域网代理和外部控制器关闭、无认证、自动运行关闭、VPN 偏好关闭。使用 `python harmony/build.py --signed --loopback-test` 再运行 `python harmony/device.py`。手动启停两轮，核对进程日志 `HTTP loopback passed, SOCKS5 negotiated` 和 `hdc shell "netstat -lnt | grep 7890 | grep LISTEN"`。该构建会在每次启动时验证 HTTP 回环回应与 SOCKS5 无认证握手，不能用于带认证的生产配置。
 2. 整机 VPN。使用 `python harmony/build.py --signed --vpn-test`。当前实验实现需要 API 22 及以上的进程保护能力，仅在允许短暂改变整机网络的设备上启用。先做授权拒绝和端口回滚，再由设备使用者完成系统授权。确认扩展进程号独立、路由和 DNS 生效、关闭 UI 不断流、重开能重连、用户撤销后恢复原网络。启停前后分别跑直连和拒绝规则，对照连接详情与网络实测。覆盖 IPv4、IPv6、分应用策略、网络切换和后台。不能由回环测试结论推断 VPN 成功。
 3. 失败定位。用当前调试包的进程过滤 `hilog`，避免导出完整系统日志。保留异常类型、相对源文件和偏移。签名配置、设备标识、真实订阅、地址与流量数据不得进入仓库。
+4. 后台与锁屏。运行 `python harmony/test_host.py test/plugins/harmony_test.dart test/plugins/service_test.dart test/core/lib_test.dart test/providers/action_test.dart`。在真机启动 VPN，确认扩展、控制连接和混合端口可用，记录仪表盘运行时长。返回桌面后熄屏至少两分钟，解锁并打开应用。核对原扩展仍在、控制连接可用、计时包含锁屏时段、流量统计恢复。验证手动停止后扩展和监听均消失，切回前台不会重启。区分自然锁屏与仅断开控制连接的故障注入，测试后安装无探针版本并恢复原 VPN 开关。
 
 当前版本的真机证据与未通过项见 [验证记录](VALIDATION.md)。
 
