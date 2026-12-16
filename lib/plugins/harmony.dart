@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
-import 'dart:isolate';
 
-import 'package:ffi/ffi.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -159,18 +157,8 @@ class HarmonyHost {
   }
 
   static Future<void> verifyStartup() async {
-    final core = HarmonyCore();
-    final responses = await Future.wait(
-      List.generate(4, (i) async {
-        final id = 'probe-$i';
-        final bytes = await core.invoke(
-          jsonEncode({'id': id, 'method': 'core.initialized'}),
-        );
-        final result = jsonDecode(utf8.decode(bytes)) as Map;
-        return result['id'] == id && result['result'] is bool;
-      }),
-    ).timeout(const Duration(seconds: 10));
-    if (responses.contains(false)) throw StateError('Invalid Core response');
+    await Future.wait(List.generate(4, (_) => coreController.api.capabilities()))
+        .timeout(const Duration(seconds: 15));
     await channel.invokeMethod<void>('ready');
   }
 
@@ -221,7 +209,6 @@ class HarmonyHost {
 
   static Stream<NetworkState> networkChanges() {
     late final StreamController<NetworkState> controller;
-    final core = HarmonyCore();
     controller = StreamController<NetworkState>(
       onListen: () async {
         channel.setMethodCallHandler((call) async {
@@ -229,7 +216,10 @@ class HarmonyHost {
           final data = call.arguments as Map;
           final dns = (data['dns'] as List).cast<String>();
           if (data['vpn'] != true) {
-            core.updateDns(harmonyDnsServers(dns));
+            final servers = harmonyDnsServers(dns);
+            await coreController.api.updateNetwork(
+              dnsServers: servers.isEmpty ? [] : servers.split(','),
+            ).catchError((Object _) {});
           }
           controller.add(
             NetworkState(wifi: data['wifi'] == true, vpn: data['vpn'] == true),
@@ -273,63 +263,4 @@ class HarmonyHost {
     version: await field<String>('version'),
     buildNumber: (await field<int>('build')).toString(),
   );
-}
-
-typedef _Post =
-    Pointer<NativeFunction<Int8 Function(Int64, Pointer<Dart_CObject>)>>;
-typedef _Invoke = Void Function(_Post, Int64, Pointer<Utf8>);
-typedef _Listen = Void Function(_Post, Int64);
-
-class HarmonyCore {
-  final _library = DynamicLibrary.open('libhmcore.so');
-  late final _dns = _library
-      .lookupFunction<
-        Void Function(Pointer<Utf8>),
-        void Function(Pointer<Utf8>)
-      >('HMDns');
-
-  void updateDns(String servers) {
-    using((arena) => _dns(servers.toNativeUtf8(allocator: arena)));
-  }
-
-  late final _invoke = _library
-      .lookupFunction<_Invoke, void Function(_Post, int, Pointer<Utf8>)>(
-        'HMInvoke',
-      );
-  late final _events = _library
-      .lookupFunction<_Listen, void Function(_Post, int)>('HMEvents');
-  ReceivePort? _port;
-
-  void listen(void Function(Uint8List bytes) onEvent) {
-    if (_port != null) return;
-    final port = ReceivePort();
-    port.cast<Uint8List>().listen(onEvent);
-    _events(NativeApi.postCObject, port.sendPort.nativePort);
-    _port = port;
-  }
-
-  Future<Uint8List> invoke(String json) async {
-    final port = ReceivePort();
-    try {
-      using((arena) {
-        _invoke(
-          NativeApi.postCObject,
-          port.sendPort.nativePort,
-          json.toNativeUtf8(allocator: arena),
-        );
-      });
-      return await port.cast<Uint8List>().first.timeout(
-        const Duration(minutes: 10),
-      );
-    } finally {
-      port.close();
-    }
-  }
-
-  void detach() {
-    if (_port == null) return;
-    _events(NativeApi.postCObject, 0);
-    _port?.close();
-    _port = null;
-  }
 }

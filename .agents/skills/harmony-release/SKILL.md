@@ -17,7 +17,7 @@ Use the SDK selected by DEVECO_SDK_HOME. Run `python harmony/build.py` for a cle
 
 Check .build/review.csv for changed or removed source paths. Record reviewed source hashes, behavior and open cases in harmony/reviews.json. Run `python harmony/test_release.py`. When authorized for physical VPN tests, use the two-policy procedure in harmony/PLAN.md, check each filtered log with harmony/traffic.py and independently verify cleanup. Remove the traffic probe from the installed build.
 
-For changes to profile merging, geo resources or core loaders, follow the database regression procedure in harmony/PLAN.md. Check both loader error formats and partial subscription URLs. Use the signed `--geo-test` build in an isolated sandbox and restore the regular development HAP afterwards.
+For changes to profile merging, geo resources or core loaders, follow the database regression procedure in harmony/PLAN.md. Check Concord GEOSITE category recovery, MMDB lookups and partial subscription URLs. Use the signed `--geo-test` build in an isolated sandbox and restore the regular development HAP afterwards.
 
 Verify each affected route and transition on hardware with isolated fixtures. Check hot and cold launch, data persistence, permission refusal, network changes, service revoke, rapid start/stop, orientation and fold changes. Keep device identifiers, secrets, profiles and screenshots containing private information out of Git. Record unresolved differences, exact test outcomes and the active version in harmony/VALIDATION.md before advancing a release. Update the compatibility matrix when the public build differs from a signed test build.
 

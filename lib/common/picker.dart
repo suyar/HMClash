@@ -2,11 +2,17 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/plugins/harmony.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path/path.dart' as p;
+
+import 'app_localizations.dart';
+import 'exception.dart';
+import 'file.dart';
+import 'link.dart';
+import 'path.dart';
+import 'system.dart';
 
 class Picker {
   Picker({bool? isHarmony}) : _isHarmony = isHarmony ?? system.isHarmony;

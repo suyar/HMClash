@@ -10,7 +10,8 @@ import tempfile
 import urllib.request
 import zipfile
 
-from prepare import BUILD, ROOT, prepare_dns
+from prepare import BUILD, ROOT, prepare_bridge
+from concord_build import build_concord, rust_env
 from release import LOCK, git, verify
 from stage import APP, APP_PICKER_PERMISSION, stage
 
@@ -43,48 +44,66 @@ def setup():
     os.environ['PATH'] = os.pathsep.join([*map(str, paths), os.environ['PATH']])
     os.environ['FLUTTER_SUPPRESS_ANALYTICS'] = 'true'
     run('flutter.bat', '--version')
+    if not (ROOT / '.dart_tool/package_config.json').is_file():
+        run('dart.bat', 'pub', 'get')
     return native
 
 
 def build_native(native):
-    if subprocess.check_output(['go', 'env', 'GOVERSION'], text=True, cwd=ROOT / 'core').strip() != LOCK['goVersion']:
+    version = LOCK['goVersion']
+    info = json.loads(subprocess.check_output(
+        ['go', 'env', '-json', 'GOVERSION', 'GOROOT', 'GOMODCACHE'], cwd=ROOT,
+        env=dict(os.environ, GOTOOLCHAIN=version)))
+    if info['GOVERSION'] != version:
         raise RuntimeError('Review the arm64 runtime overlay before changing Go versions')
+    goroot = Path(info['GOROOT'])
+    if goroot.is_relative_to(info['GOMODCACHE']):
+        # Go rejects runtime overlays inside the module cache.
+        copy = BUILD / version
+        if not (copy / '.ready').exists():
+            shutil.copytree(goroot, copy, dirs_exist_ok=True)
+            (copy / '.ready').touch()
+        goroot = copy
+    os.environ.update(GOTOOLCHAIN='local', GOROOT=str(goroot),
+                      PATH=str(goroot / 'bin') + os.pathsep + os.environ['PATH'])
     LIBS.mkdir(parents=True, exist_ok=True)
     llvm = native / 'llvm/bin'
     clang = llvm / 'clang.exe'
     flags = ['--target=aarch64-linux-ohos', '--sysroot=' + (native / 'sysroot').as_posix()]
-    prepare_dns()
+    prepare_bridge()
+    env = rust_env(native)
+    env['RUSTUP_TOOLCHAIN'] = LOCK['rustVersion']
+    env['CARGO_TARGET_DIR'] = str(ROOT / 'concord/target')
+    build_concord(ROOT, env)
+    shutil.copy2(ROOT / 'concord/target' / RUST_TARGET / 'release/libconcord.so', LIBS)
     go_env = dict(os.environ, GOOS='linux', GOARCH='arm64', CGO_ENABLED='1',
+                  CGO_LDFLAGS='-L' + LIBS.as_posix() + ' -lconcord',
                   CC=subprocess.list2cmdline([clang.as_posix(), *flags]),
                   CGO_CFLAGS=subprocess.list2cmdline(['-I' + (SDK / 'bin/cache/dart-sdk/include').as_posix(),
                                                       '-D__MUSL__', '-O2']))
     run('go', 'build', '-overlay=' + str(BUILD / 'go-overlay.json'), '-trimpath',
-        '-tags=ohos,with_gvisor,netgo', '-buildmode=c-shared',
+        '-tags=ohos,netgo', '-buildmode=c-shared',
         '-ldflags=-s -w -extldflags=-Wl,-soname,libhmcore.so',
-        '-o', LIBS / 'libhmcore.so', '../harmony/native/bridge.go', '../harmony/native/vpn.go',
-        '../harmony/native/catalog.go', '../harmony/native/resolvers.go',
-        cwd=ROOT / 'core', env=go_env)
+        '-o', LIBS / 'libhmcore.so', 'harmony/native/bridge.go', 'harmony/native/vpn.go',
+        'harmony/native/concord.go', 'harmony/native/probe.go', 'harmony/native/catalog.go', 'harmony/native/resolvers.go',
+        cwd=ROOT, env=go_env)
+    tsnet = ROOT / 'concord/crates/tsnet/go'
+    if ('toolchain ' + LOCK['goVersion']) not in (tsnet / 'go.mod').read_text().splitlines():
+        raise RuntimeError('Review Concord tsnet toolchain')
+    tags = (tsnet / 'omit-tags.txt').read_text().split()
+    run('go', 'build', '-overlay=' + str(BUILD / 'go-overlay.json'), '-trimpath',
+        '-tags=' + ','.join(['netgo', *tags]), '-buildmode=c-shared', '-buildvcs=false',
+        '-ldflags=-s -w -buildid= -extldflags=-Wl,-soname,libconcord_tsnet.so',
+        '-o', LIBS / 'libconcord_tsnet.so', '.', cwd=tsnet,
+        env=dict(go_env, CGO_LDFLAGS=''))
     check_tls(native)
     run(clang, *flags, '-fPIC', '-shared', '-O2', '-Wl,-z,defs', '-Wl,-soname,libhmvpn.so',
         ROOT / 'harmony/native/vpn.c', '-L' + str(LIBS), '-lhmcore', '-lace_napi.z',
         '-o', LIBS / 'libhmvpn.so')
-    inc = Path(subprocess.check_output([clang, '-print-resource-dir'], text=True).strip()) / 'include'
-    rust_flags = ['-Clink-arg=' + arg for arg in flags]
-    c_flags = [*flags, '-D__MUSL__']
-    for directory, alias in [(Path.home(), '/home/builder'), (ROOT, '/project')]:
-        for prefix in dict.fromkeys((str(directory), directory.as_posix())):
-            rust_flags.append(f'--remap-path-prefix={prefix}={alias}')
-            c_flags.append(f'-ffile-prefix-map={prefix}={alias}')
-    rust_env = dict(os.environ, LIBCLANG_PATH=str(llvm),
-                    CC_aarch64_unknown_linux_ohos=str(clang),
-                    AR_aarch64_unknown_linux_ohos=str(llvm / 'llvm-ar.exe'),
-                    CFLAGS_aarch64_unknown_linux_ohos=subprocess.list2cmdline(c_flags),
-                    BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_ohos=subprocess.list2cmdline(
-                        [*flags, '-D__MUSL__', '-isystem', inc.as_posix()]),
-                    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=str(clang),
-                    CARGO_ENCODED_RUSTFLAGS='\x1f'.join(rust_flags))
+    rust = rust_env(native)
+    rust['RUSTUP_TOOLCHAIN'] = LOCK['rustVersion']
     crate = ROOT / 'plugins/rust_api/rust'
-    run('cargo', 'build', '--locked', '--release', '--target', RUST_TARGET, cwd=crate, env=rust_env)
+    run('cargo', 'build', '--locked', '--release', '--target', RUST_TARGET, cwd=crate, env=rust)
     shutil.copy2(crate / 'target' / RUST_TARGET / 'release/librust_api.so', LIBS)
     sqlite = LOCK['sqlite']
     archive = BUILD / 'sqlite.zip'
@@ -102,10 +121,11 @@ def build_native(native):
 
 
 def check_tls(native):
-    relocations = subprocess.check_output(
-        [native / 'llvm/bin/llvm-readelf.exe', '-r', LIBS / 'libhmcore.so'], text=True)
-    if 'R_AARCH64_TLS_TPREL' in relocations or 'R_AARCH64_TLSDESC' not in relocations:
-        raise RuntimeError('Unexpected TLS model. HarmonyOS dlopen rejects initial-exec TLS')
+    for library in ['libhmcore.so', 'libconcord_tsnet.so']:
+        relocations = subprocess.check_output(
+            [native / 'llvm/bin/llvm-readelf.exe', '-r', LIBS / library], text=True)
+        if 'R_AARCH64_TLS_TPREL' in relocations or 'R_AARCH64_TLSDESC' not in relocations:
+            raise RuntimeError('Unexpected TLS model for ' + library)
 
 
 def verify_picker_profile(path):
@@ -141,7 +161,7 @@ def check_hap(path, release=False, app_picker=False):
                 raise RuntimeError('Unexpected HMClash icon layer: ' + layer)
         if app['version'] != {'name': LOCK['tag'][1:], 'code': LOCK['versionCode']}:
             raise RuntimeError('HAP version differs from the release lock')
-        libraries = ['libhmcore.so', 'libhmvpn.so', 'libflutter.so', 'librust_api.so', 'libsqlite3.so']
+        libraries = ['libconcord.so', 'libconcord_tsnet.so', 'libhmcore.so', 'libhmvpn.so', 'libflutter.so', 'librust_api.so', 'libsqlite3.so']
         if release:
             libraries.append('libapp.so')
         for name in libraries:

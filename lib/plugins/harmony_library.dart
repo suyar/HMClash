@@ -1,0 +1,48 @@
+import 'dart:ffi';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:fl_clash/core/api/channels/ffi_channel.dart';
+import 'package:fl_clash/plugins/harmony_vpn.dart';
+
+enum HarmonySessionChange { handoff }
+
+class HarmonyLibrary implements ConcordLibrary {
+  final HarmonyVpn vpn;
+  late final NativeConcordLibrary _local = NativeConcordLibrary.open();
+  SendPort? _remote;
+
+  HarmonyLibrary(this.vpn);
+
+  @override
+  bool initialize() {
+    final start = DynamicLibrary.open('libconcord.so')
+        .lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<Void>),
+          int Function(Pointer<Void>, Pointer<Void>)
+        >('concord_start');
+    return start(nullptr, nullptr) == 0 && _local.initialize();
+  }
+
+  @override
+  int open(SendPort port) {
+    if (!vpn.active) return _local.open(port);
+    _remote = port;
+    return 1;
+  }
+
+  void receive(Uint8List data) => _remote?.send(data);
+
+  @override
+  void close(int session) {
+    if (_remote == null) {
+      _local.close(session);
+    } else {
+      _remote = null;
+    }
+  }
+
+  @override
+  bool send(int session, Uint8List frame) =>
+      _remote == null ? _local.send(session, frame) : vpn.sendFrame(frame);
+}

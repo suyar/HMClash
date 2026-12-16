@@ -1,82 +1,82 @@
 {
   "lib/manager/theme_manager.dart": {
-    "sha256": "ffd8bc7afb71e18377989745f8d3e9d1a567e69f1c464047eac7bb6242d550d3",
-    "summary": "核对主题缓存、窗口尺寸更新、系统栏和边距处理。真机观察到深色与浅色下系统图标对比度正常，保留鸿蒙原有处理。",
-    "remaining": "未在物理折叠屏和多窗口模式下验证。"
+    "sha256": "e3d62d5b78687af695c6b99f80fce54e34c007d49d33494bd1cc7d5b27d3c850",
+    "summary": "复核前缀图标样式、主题和列表布局变更。",
+    "remaining": "实机尚未重新覆盖所有主题、字号及折叠状态。"
   },
   "lib/common/dav_client.dart": {
-    "sha256": "a0bb29dd6c42d08ae51d06a3b27952b696ba790b9f0d6d09a768b2474621c300",
-    "summary": "复核连接检测、目录创建、备份上传下载和连接状态更新。真机通过回环服务验证带空格文件名和 ZIP 往返。",
-    "remaining": "真实外部服务与大文件内存占用待测。"
+    "sha256": "b1dd22e277d47ca7ebf339175b4d709ec557143446be50c8a8f869e6d59be376",
+    "summary": "上游调整依赖导入，真机已通过合成 ZIP 的回环上传与下载。",
+    "remaining": "外部服务与大文件仍需验证。"
   },
   "lib/common/webdav.dart": {
-    "sha256": "f8a0f91b490739860b4f9c710d9019ca5c62320b6a690aa51d16a19aa2169c98",
-    "summary": "复核路径编码、认证、重定向和分段响应。真机验证 Basic 请求及不完整 206 响应拒绝，原下载文件保持不变。",
-    "remaining": "外部 TLS 和 Digest 认证未在真机连接实际服务。"
+    "sha256": "06de6b63b4016c2bfb0aa870c509fb76279f2acc8f2eb9b6b39c52284130564b",
+    "summary": "复核重定向与 Content-Range 单值处理，真机拒绝不完整的 HTTP 206 响应。",
+    "remaining": "未覆盖真实服务跨域重定向。"
   },
   "lib/common/picker.dart": {
-    "sha256": "c4f52a1e951534a2d7d7bd5bfe85142fc16eec1b1046599f758ea1e7a19a3ec8",
-    "summary": "复核配置、脚本、资源和备份的文件选择与保存。鸿蒙仅清理本次导入的临时副本，导出备份和日志时通过路径交给系统选择器。",
-    "remaining": "已验证鸿蒙本机下载目录的保存、选择与两次取消。尚未使用云盘提供方、相册或摄像头。"
+    "sha256": "483b97d9eb0c8c157997e7c5a42c5f875a1d70812ae872238d0135841467e972",
+    "summary": "复核上游导入变化和鸿蒙临时文件释放。",
+    "remaining": "文档选择器的手动保存和取消需另测。"
   },
   "lib/models/profile.dart": {
-    "sha256": "40c9a36318dd4d73e3acbae32fc7dab800a153cf3f43b7e0b78547011c3312e6",
-    "summary": "复核订阅头解析、解压、校验和文件写入。鸿蒙先校验同目录新文件，再原子替换。真机已覆盖首次导入、gzip 更新和无效更新。",
-    "remaining": "使用设备本地 HTTP 合成响应，未使用个人订阅测试远端服务。"
+    "sha256": "69d4a82529440f11fe561e4315124a75250bbec9f68caf6a7bd070a0f294f7d4",
+    "summary": "检查下载、压缩响应、临时文件校验和请求过期处理。鸿蒙同目录替换，真机已测失败时保留原文件。",
+    "remaining": "加密订阅和大型订阅仍待实测。"
   },
-  "lib/common/backup.dart": {
-    "sha256": "17e05346fc409ae41dd2f087d9f3756a1ff958f771efcee1933d0c1454541ab9",
-    "summary": "复核归档条目、路径限制、旧配置迁移、数据库版本判断和异步恢复。真机用独立数据库验证 ZIP 往返、截断归档与高版本拒绝。",
-    "remaining": "升级基线后复验跨版本正向迁移。"
+  "lib/database/backup.dart": {
+    "sha256": "104f62618cdd640635b75ddb5e2b075327d902ba2e13942d1a13bf6de5214aae",
+    "summary": "对齐新版快照、图标集参数和备份异常类型。真机验证合成快照恢复、损坏文件和未来版本拒绝。",
+    "remaining": "没有导出真实用户数据库，外部云盘未实测。"
   },
   "lib/views/config/network.dart": {
-    "sha256": "686f1d506945d35abd42d74fce7564265b0210912965c493f31a96727166de7f",
-    "summary": "复核移动端 VPN 选项及重启提示。鸿蒙使用系统默认 HTTP 代理状态、WLAN 设置和系统 CA 管理入口，保留双栈及 DNS 劫持选项。",
-    "remaining": "普通应用没有系统全局代理写入或允许应用自行绕过 VPN 的接口。"
-  },
-  "core/Clash.Meta/listener/sing_tun/dns.go": {
-    "sha256": "0ed44fb9fc32ded9274f980270410b43d2b0a0145978ab170dd119da4f8c9984",
-    "summary": "核对 TUN 监听器对 TCP 与 UDP 的 DNS 目标匹配。未指定地址时任一地址族的 53 端口均被接管，指定虚拟地址时仅精确命中。",
-    "remaining": "真机测试覆盖 UDP，TCP 和纯 IPv6 接入网仍需单独验证。"
+    "sha256": "b6748c60cbbd3cadd1c4f378c753eefac99d498fc5b5caed03f83f7e68c30e35",
+    "summary": "核对上游删除栈选择后的网络选项，保留鸿蒙路由、系统入口和不可用选项限制。",
+    "remaining": "纯 IPv6、NAT64 和代理系统设置组合未全面实测。"
   },
   "lib/features/connection/tracker_app_well.dart": {
-    "sha256": "2d589aac510ee3136b8dd3e12f992cf0f91fc7756d2dc7cdc33a41b653459ab1",
-    "summary": "连接图标按进程标识绘制并叠加活动状态。鸿蒙复用本机应用目录和选择页图标，进程未知时保留原有回退。",
-    "remaining": "普通签名无法自动获取任意第三方应用的原始图标。"
+    "sha256": "1715be51bcb498006c46c6e15870e6aea96a87f8a6dba90f9c50471063f4225c",
+    "summary": "复核图标边距与列表对齐，保留鸿蒙应用身份的图标分支。",
+    "remaining": "其他设备和权限组合未复测。"
   },
   "lib/manager/android_manager.dart": {
-    "sha256": "cdcce3c7db68b4d8bfda54a79c9afc813601e724731b38e6ac6e1d72d817a788",
-    "summary": "上游监听服务事件和应用变更并按需刷新包名。鸿蒙异步加载本机目录，按界面可见性同步 VPN 服务。",
-    "remaining": "系统不能通知普通应用完整的安装变更，重装应用后需主动刷新目录。"
+    "sha256": "ffb1390928e1081400886fafd56b4c5799de8992fc456537e221c96503a23ecc",
+    "summary": "Android 使用服务观察状态，鸿蒙独立处理应用目录同步、可见性和隧道停止事件。",
+    "remaining": "系统强制撤销权限和长时冻结恢复待测。"
   },
   "lib/plugins/app_icon.dart": {
-    "sha256": "ba3ba6fd8b774b44cc427730c2b7d759aba7bcfe11324ae355ac7d8ba272dafe",
-    "summary": "上游缓存应用图标与缺省图标并合并并发请求。鸿蒙分支按包名从本机目录读取缩略图，缺失时显示首字。",
-    "remaining": "第三方图标需用户自行选择。"
-  },
-  "lib/manager/tile_manager.dart": {
-    "sha256": "a5715791daff07266461f3926cd44525b6c406eb99bcfc436d366816c45bb4cd",
-    "summary": "上游监听移动端启动事件，已连接时忽略重复启动。鸿蒙在初始化后接收桌面和通知操作，复用仪表盘启停路径。",
-    "remaining": "系统控制中心自定义开关缺少公开注册入口，长时冻结后需复测通知刷新。"
+    "sha256": "99955b5f2ee2e31026a1be7808d55bd59dd82208bc4f68652ea99d419ab1edce",
+    "summary": "检查图标尺寸、系统路径与默认图块；鸿蒙继续使用专用图标入口。",
+    "remaining": "未重新验证全量图标。"
   },
   "android/app/src/main/kotlin/com/follow/clash/QuickActionActivity.kt": {
-    "sha256": "992c52bd4cba51619ab26250ebfd202e5fe8d922ab9ec3357f0377fa39e30cec",
-    "summary": "初次创建与新 Intent 均分派启动、停止和切换。鸿蒙用桌面 shortcuts 资源和 EntryAbility 的两个生命周期入口，冷启动时暂存指令。",
-    "remaining": "测试其他系统桌面版本是否提供快捷方式标记，无法确认来源时忽略指令。"
+    "sha256": "70462fa64cb02900724cf37753a5b7c08b4528652f0ad42faf7d77f90f390308",
+    "summary": "核对快捷操作由 ServiceState 直接收取。鸿蒙使用 Want 和应用内操作分发。",
+    "remaining": "Android 不在本分支验证范围，鸿蒙桌面快捷操作未在本轮实测。"
   },
   "lib/views/navigation.dart": {
-    "sha256": "8396c86c91f1dbe244b8776cdfab0dc9b4eb7ee2bd99d1197abb096b1a3b8157",
-    "summary": "7 个导航入口，代理取决于分组，捕获时请求进入移动导航，日志取决于 openLogs。真机已访问七个入口。",
-    "remaining": "补测捕获期间的导航顺序和关闭捕获后的返回栈。"
+    "sha256": "e4038e5d901a3ce2170bbe5c5275b2c1fc3438ddbedab1d2946bcd9f0bcc3608",
+    "summary": "核对导航项目变化和移动端入口，真机完成四个标签往返。",
+    "remaining": "折叠与多窗口待实测。"
   },
-  "core/tun/tun.go": {
-    "sha256": "56730e52a6240bdc5667d2b8561707f1dd6176ed07dc0c67e51f00a3f4b7660d",
-    "summary": "解析协议栈、CIDR、DNS 与拥塞控制，复制系统文件描述符交给 sing_tun，原描述符由 Start 释放。鸿蒙由系统扩展接管路由。",
-    "remaining": "补测其他协议栈、双栈、异常地址、描述符不足时的关闭路径。"
+  "concord/vendor/mio/src/sys/unix/selector/epoll.rs": {
+    "sha256": "059257af2b5df6fb1a2cc4a0c16f0abf422b9b0caca4030c6fd3f21866a93c7b",
+    "summary": "复核定时等待实现。鸿蒙禁用 epoll_pwait2 分支，使用 epoll_wait，解决真机 SIGSYS。",
+    "remaining": "其他 API 级别的计时精度待测。"
   },
-  "core/lifecycle.go": {
-    "sha256": "420670be5f6c50b62eab085cdc178d20d00d03d4fab1ef16213b13ab32cd78a2",
-    "summary": "初始化目录，串行更新监听器、解析器与路由代次。鸿蒙避免桌面 TUN 重建。关闭核心停止日志、更新器和执行器并回收内存。",
-    "remaining": "补测监听器热切换、内存压力、退出与更新任务并发。"
+  "concord/crates/rules/src/geo/mod.rs": {
+    "sha256": "66453aa1978e48f4b1b57ddd1fbcdd261945704ddc6116e6a563fefee47f6f22",
+    "summary": "核对 GeoError 错误映射，将缺失分类交给编译阶段的有限重试。",
+    "remaining": "未覆盖每个第三方数据源的异常格式。"
+  },
+  "concord/crates/engine/src/apply.rs": {
+    "sha256": "917f4d556ff3bb0874d7f3dca387621eb56deb2a6f17df84e46680de7a56ebbe",
+    "summary": "核对规则编译循环对同一错误的去重和重新下载。真机已测一次恢复及重复失败。",
+    "remaining": "远程真实规则提供器与并发更新待测。"
+  },
+  "concord/bins/android/src/abi.rs": {
+    "sha256": "b474629fa9ddaf269769486cee93ec0421154075ee281a99ea8c6b773afccd1a",
+    "summary": "核对移动端回调、主机保护、UID、包名和描述符移交。",
+    "remaining": "仍需在不同机型验证进程识别。"
   }
 }

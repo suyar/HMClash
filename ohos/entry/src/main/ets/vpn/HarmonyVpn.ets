@@ -40,10 +40,9 @@ interface Options {
   enable: boolean;
   ipv6: boolean;
   dnsHijacking: boolean;
-  stack: string;
   mtu: number;
   congestionController: string;
-  routeAddress: string[];
+  routes: string[];
   accessControlProps: AccessControl;
 }
 
@@ -65,7 +64,6 @@ interface CoreStart {
   trafficTest: boolean;
   home: string;
   version: number;
-  stack: string;
   address: string;
   dns: string;
   resolvers: string;
@@ -196,7 +194,7 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     const options = request.vpn;
     const addrs = ['198.18.0.1/30'];
     const servers = ['198.18.0.2'];
-    const ranges = options.routeAddress.length ? options.routeAddress : ['0.0.0.0/0', '::/0'];
+    const ranges = options.routes.length ? options.routes : ['0.0.0.0/0', '::/0'];
     if (options.ipv6) {
       addrs.push('fdfe:dcba:9876::1/126');
       servers.push('fdfe:dcba:9876::2');
@@ -230,7 +228,7 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     if (this.destroyed) return;
     const core: CoreStart = {
       physicalNet: underlying.netId, trafficTest: request.trafficTest,
-      home: home, version: deviceInfo.sdkApiVersion, setup: request.setup, stack: options.stack,
+      home: home, version: deviceInfo.sdkApiVersion, setup: request.setup,
       address: addrs.join(','), dns: options.dnsHijacking ? '0.0.0.0' : servers.join(','),
       resolvers: resolvers,
       options: { mtu: mtu, 'congestion-controller': options.congestionController }

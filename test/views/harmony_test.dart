@@ -107,7 +107,7 @@ void main() {
     expect(find.textContaining('github.com/'), findsNWidgets(3));
     expect(find.text('github.com/suyar/HMClash'), findsOneWidget);
     expect(find.text('github.com/concord-net/FlClash'), findsOneWidget);
-    expect(find.text('github.com/chen08209/Clash.Meta'), findsOneWidget);
+    expect(find.text('github.com/concord-net/concord'), findsOneWidget);
     expect(find.textContaining('Telegram'), findsNothing);
     expect(find.text(currentAppLocalizations.checkUpdate), findsOneWidget);
   });

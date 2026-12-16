@@ -3,11 +3,18 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_clash/core/core.dart';
+import 'package:fl_clash/core/api/core_client.dart';
+import 'package:fl_clash/core/api/rpc_core_api.dart';
+import 'package:fl_clash/core/api/channels/ffi_channel.dart';
+import 'package:fl_clash/plugins/harmony_vpn.dart';
+import 'package:fl_clash/plugins/harmony_library.dart';
+import 'package:fl_clash/database/backup.dart';
 import 'package:drift/native.dart';
 import 'package:file_picker/file_picker.dart' show PlatformFile;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/dav_client.dart';
-import 'package:fl_clash/common/migration.dart';
+import 'package:fl_clash/database/migration.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -88,7 +95,7 @@ Future<File> _webDav(Directory home, File archive) async {
 }
 
 Future<PlatformFile> _documents(File archive) async {
-  final name = 'HMClash-check-${uuidV4.substring(0, 8)}.zip';
+  final name = 'HMClash-check-${DateTime.now().microsecondsSinceEpoch}.zip';
   Future<Uri?> save() async {
     final input = await archive.copy('${archive.path}.export');
     final uri = await picker.saveFileWithPath(name, input.path);
@@ -174,6 +181,7 @@ Future<void> _roundTrip(
   final source = File(picked.path!).parent;
   final data = await restoreTask((
     archivePath: picked.path!,
+    includeIconSets: true,
     stagingDirPath: staging,
   )).whenComplete(picked.releaseImport);
   if (await source.exists() || !await File(path).exists()) {
@@ -184,27 +192,20 @@ Future<void> _roundTrip(
   final yaml = File(
     BackupEntries.resolve(staging, BackupEntries.profile(profile.id)),
   );
-  if (data.profiles.single.url != profile.url ||
-      data.profiles.single.subscriptionInfo?.download != 42 ||
+  if (data.snapshot!.profiles.single.url != profile.url ||
+      data.snapshot!.profiles.single.subscriptionInfo?.download != 42 ||
       restored.currentProfileId != profile.id ||
       restored.patchClashConfig.harmonyGeoSource !=
           HarmonyGeoSource.subscription ||
       await yaml.readAsString() != expected ||
-      data.rules.single.content != 'example.test') {
+      data.snapshot!.rules.single.content != 'example.test') {
     throw StateError('archive content');
   }
   final target = Database(
     NativeDatabase.createInBackground(File('${home.path}/target.sqlite')),
   );
   try {
-    await target.restore(
-      data.profiles,
-      data.scripts,
-      data.rules,
-      data.disabledRules,
-      data.proxyGroups,
-      isOverride: true,
-    );
+    await target.restore(data.snapshot!, isOverride: true);
     if ((await target.profilesDao.query().get()).single.label !=
         profile.label) {
       throw StateError('restore');
@@ -221,6 +222,7 @@ Future<void> _roundTrip(
     try {
       await restoreTask((
         archivePath: path,
+        includeIconSets: true,
         stagingDirPath: '${home.path}/newer',
       ));
       throw StateError('accepted a newer database');
@@ -231,6 +233,7 @@ Future<void> _roundTrip(
     try {
       await restoreTask((
         archivePath: path,
+        includeIconSets: true,
         stagingDirPath: '${home.path}/broken',
       ));
       throw StateError('accepted a truncated archive');
@@ -245,16 +248,9 @@ Future<void> _roundTrip(
   }
 }
 
-// Tiny protobuf fixtures with one domain or CIDR per category.
-List<int> _fixture(bool site, String code) {
+List<int> _fixture(String code) {
   List<int> field(int tag, List<int> bytes) => [tag, bytes.length, ...bytes];
-  final record = site
-      ? [8, 2, ...field(18, ascii.encode('example.test'))]
-      : [
-          ...field(10, [192, 0, 2, 0]),
-          16,
-          24,
-        ];
+  final record = [8, 2, ...field(18, ascii.encode('example.test'))];
   return [
     for (final name in ['CN', code])
       ...field(10, [...field(10, ascii.encode(name)), ...field(18, record)]),
@@ -262,10 +258,16 @@ List<int> _fixture(bool site, String code) {
 }
 
 Future<void> _exercise(Directory home, HttpServer server) async {
-  final core = HarmonyCore();
+  final channel = FfiFrameChannel(
+    library: () => HarmonyLibrary(HarmonyVpn((_) {}, () {})),
+  );
+  final core = RpcCoreApi(CoreClient(channel));
+  channel.connect();
+  await core.init(home: home.path);
+  request.attach(proxyFor: (_) => 'DIRECT', userAgent: () => 'HMClash-test');
   final requests = <String>[];
-  final site = _fixture(true, 'NEW');
-  final ip = _fixture(false, 'US');
+  final site = _fixture('NEW');
+
   final url = 'http://127.0.0.1:${server.port}';
   final yaml = 'geox-url:\n  geosite: $url/site\nrules:\n  - MATCH,DIRECT\n';
   var downloads = 0;
@@ -276,7 +278,7 @@ Future<void> _exercise(Directory home, HttpServer server) async {
         ..set('content-disposition', 'attachment; filename="local.yaml"')
         ..set('subscription-userinfo', 'download=${downloads * 21}; total=100');
       request.response.add(switch (downloads) {
-        1 => utf8.encode('rules: [MATCH,DIRECT]\n'),
+        1 => utf8.encode('rules: ["MATCH,DIRECT"]\n'),
         2 => gzip.encode(utf8.encode(yaml)),
         _ => utf8.encode('rules: ['),
       });
@@ -284,28 +286,13 @@ Future<void> _exercise(Directory home, HttpServer server) async {
       return;
     }
     requests.add(request.uri.path);
-    request.response.add(request.uri.path == '/ip' ? ip : site);
+    request.response.add(site);
     await request.response.close();
   });
-  Future<Map> call(String method, Map<String, Object> args) async {
-    final reply = await core.invoke(
-      jsonEncode({'id': method, 'method': method, 'arguments': args}),
-    );
-    final result = jsonDecode(utf8.decode(reply)) as Map;
-    if (result['id'] != method) throw StateError('response ID');
-    return result;
-  }
-
   File file(String name) => File('${home.path}/$name');
-  final init = await call('core.init', {'home-dir': home.path, 'version': 1});
-  if (init['error'] != null) throw StateError('core init');
-  await file('GEOSITE.dat').writeAsBytes(_fixture(true, 'OLD'));
-  await file('GEOIP.dat').writeAsBytes(_fixture(false, 'UK'));
-  Future<String?> validate(String path, String key) async {
-    final reply = await call('config.validate', {'path': path});
-    if (reply['error'] != null) throw StateError('validation');
-    return reply['result'] as String?;
-  }
+  await file('GEOSITE.dat').writeAsBytes(_fixture('OLD'));
+  Future<String?> validate(String path, String key) async =>
+      (await core.validateConfig(path)).firstOrNull?.message;
 
   final link = '$url/subscription';
   final scanned = profileUrlFromQrCodes([
@@ -333,47 +320,46 @@ Future<void> _exercise(Directory home, HttpServer server) async {
     throw StateError('update rollback');
   }
   debugPrint('HMClash Subscription test PASS');
-  final raw = await call('config.read', {'path': profile.path});
-  final links = subscriptionGeoUrls(ProfileType.url, raw['result']['geox-url']);
+  final links = await readSubscriptionGeoUrls(profile.path);
   final settings = defaultClashConfig.copyWith(
     harmonyGeoSource: HarmonyGeoSource.subscription,
-    geoXUrl: {GeoResource.GEOIP: '$url/ip', GeoResource.GEOSITE: '$url/unused'},
+    geoXUrl: {GeoResource.MMDB: '$url/ip', GeoResource.GEOSITE: '$url/unused'},
   );
   final urls = settings.resolveGeoUrls(links);
   if (links.length != 1 ||
-      urls[GeoResource.GEOIP] != '$url/ip' ||
+      urls[GeoResource.MMDB] != '$url/ip' ||
       urls[GeoResource.GEOSITE] != '$url/site') {
     throw StateError('partial URL merge');
   }
-  Future<Map> apply(String code) async {
+  Future<void> apply(String code) async {
     await file('config.yaml').writeAsString(
       jsonEncode({
-        'geodata-mode': true,
         'geox-url': urls.raw,
-        'rules': ['GEOSITE,$code,DIRECT', 'GEOIP,US,DIRECT', 'MATCH,DIRECT'],
+        'rules': ['GEOSITE,$code,DIRECT', 'MATCH,DIRECT'],
       }),
     );
-    return call('config.setup', {});
-  }
-
-  final result = await apply('new');
-  if (result['error'] != null ||
-      requests.join(',') != '/site,/ip' ||
-      !listEquals(await file('GEOSITE.dat').readAsBytes(), site) ||
-      !listEquals(await file('GEOIP.dat').readAsBytes(), ip)) {
-    throw StateError(
-      'two-database recovery ${requests.length} ${result['error']}',
+    await core.applyConfig(
+      options: const CoreOptionsArg(testUrl: 'https://example.test'),
     );
   }
-  final again = await apply('new');
-  if (again['error'] != null || requests.length != 2) {
-    throw StateError('repeat');
-  }
-  final failure = await apply('absent');
-  if (failure['error']?['code'] != 'config_rejected' ||
-      requests.join(',') != '/site,/ip,/site' ||
+
+  await apply('new');
+  if (requests.join(',') != '/site' ||
       !listEquals(await file('GEOSITE.dat').readAsBytes(), site)) {
-    throw StateError('retry limit');
+    throw StateError('geosite recovery');
+  }
+  await apply('new');
+  if (requests.length != 1) throw StateError('repeat');
+  try {
+    await apply('absent');
+    throw StateError('accepted missing category');
+  } on CoreMethodException {
+    if (requests.join(',') != '/site,/site' ||
+        !listEquals(await file('GEOSITE.dat').readAsBytes(), site)) {
+      throw StateError('retry limit');
+    }
+  } finally {
+    channel.disconnect();
   }
   debugPrint('HMClash Geo recovery PASS');
   await _roundTrip(home, updated, yaml);
@@ -411,7 +397,10 @@ Future<void> main() async {
     } finally {
       await home.delete(recursive: true);
     }
-  } catch (error) {
+  } catch (error, stack) {
+    debugPrint(
+      'HMClash Fixture ${stack.toString().split("\n").take(3).join(" ")}',
+    );
     status = 'FAIL ${error.runtimeType}';
   }
   const suite = _documentsEnabled ? 'WebDAV+Documents' : 'WebDAV';

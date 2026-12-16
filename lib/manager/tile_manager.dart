@@ -1,12 +1,10 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/harmony_controls.dart';
 import 'package:fl_clash/plugins/service.dart';
-import 'package:fl_clash/plugins/tile.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +18,7 @@ class TileManager extends ConsumerStatefulWidget {
   ConsumerState<TileManager> createState() => _TileContainerState();
 }
 
-class _TileContainerState extends ConsumerState<TileManager> with TileListener {
+class _TileContainerState extends ConsumerState<TileManager> {
   @override
   Widget build(BuildContext context) {
     return widget.child;
@@ -29,19 +27,8 @@ class _TileContainerState extends ConsumerState<TileManager> with TileListener {
   bool get isStart => ref.read(isStartProvider);
 
   @override
-  Future<void> onStart() async {
-    if (isStart && ref.read(coreStatusProvider) == CoreStatus.connected) {
-      return;
-    }
-    unawaited(ref.read(setupActionProvider.notifier).setRunning(true));
-    unawaited(app?.tip(currentAppLocalizations.startVpn));
-    super.onStart();
-  }
-
-  @override
   void initState() {
     super.initState();
-    tile?.addListener(this);
     if (system.isHarmony) {
       ref.listenManual(initProvider, (_, ready) {
         if (ready &&
@@ -55,7 +42,7 @@ class _TileContainerState extends ConsumerState<TileManager> with TileListener {
       }, fireImmediately: true);
       ref.listenManual(isStartProvider, (_, _) => _syncStatus());
       ref.listenManual(suspendProvider, (_, _) => _syncStatus());
-      ref.listenManual(runningVpnOptionsProvider, (_, _) => _syncStatus());
+      ref.listenManual(vpnOptionsProvider, (_, _) => _syncStatus());
       ref.listenManual(
         appSettingProvider.select(
           (s) => (s.showNotificationStopAction, s.onlyStatisticsProxy),
@@ -84,7 +71,7 @@ class _TileContainerState extends ConsumerState<TileManager> with TileListener {
         harmonyControls.enabled.value &&
         isStart &&
         !ref.read(suspendProvider) &&
-        ref.read(runningVpnOptionsProvider)?.enable == true;
+        ref.read(vpnOptionsProvider).value?.enable == true;
     final setting = ref.read(appSettingProvider);
     final stop = active && setting.showNotificationStopAction;
     try {
@@ -117,7 +104,6 @@ class _TileContainerState extends ConsumerState<TileManager> with TileListener {
       _generation++;
       unawaited(harmonyControls.stopToken(false));
     }
-    tile?.removeListener(this);
     super.dispose();
   }
 }

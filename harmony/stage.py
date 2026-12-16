@@ -6,7 +6,7 @@ import json
 import shutil
 import re
 import urllib.request
-from prepare import BUILD, ROOT, prepare_ui
+from prepare import BUILD, ROOT, prepare_ui, prepare_flutter_packages
 from release import LOCK
 
 APP = BUILD / 'app'
@@ -58,6 +58,8 @@ def copy(source, dest):
 
 def stage(*, app_picker=False):
     prepare_ui()
+    APP.mkdir(parents=True, exist_ok=True)
+    prepare_flutter_packages(APP)
     inventory = BUILD / 'stage-files.json'
     previous = json.loads(inventory.read_text(encoding='utf8')) if inventory.exists() else {}
     current = {}
@@ -104,6 +106,10 @@ def stage(*, app_picker=False):
                 continue
             copy(file, APP / rel)
             current[rel.as_posix()] = hashlib.sha256(file.read_bytes()).hexdigest()
+    for name in LOCK['geo']['files']:
+        path = 'assets/data/' + name
+        if path not in current:
+            current[path] = stage_geo(name)
     for name in previous.keys() - current.keys():
         dest = (APP / name).resolve()
         if not dest.is_relative_to(APP.resolve()) or dest.name == 'build-profile.json5':
@@ -114,13 +120,13 @@ def stage(*, app_picker=False):
             dest.unlink()
     inventory.write_text(json.dumps(current, sort_keys=True), encoding='utf8')
     for name in ['pubspec.lock', 'l10n.yaml', 'plugins/rust_api/pubspec.yaml',
-                 'core/Clash.Meta/component/ca/ca-certificates.crt']:
+                 'concord/assets/ca-certificates.crt']:
         copy(ROOT / name, APP / name)
     libs = Path('ohos/entry/libs/arm64-v8a')
-    for name in ['libhmcore.so', 'libhmvpn.so', 'librust_api.so', 'libsqlite3.so']:
+    for name in ['libconcord.so', 'libconcord_tsnet.so', 'libhmcore.so', 'libhmvpn.so', 'librust_api.so', 'libsqlite3.so']:
         copy(ROOT / libs / name, APP / libs / name)
     spec = (ROOT / 'pubspec.yaml').read_text(encoding='utf8')
-    if spec.count('build_assets: true') != 2:
+    if len(re.findall(r'^      build_assets: (?:true|false)$', spec, re.M)) != 2:
         raise ValueError('Check upstream build hooks')
     spec = spec.replace('build_assets: true', 'build_assets: false')
     spec = spec.replace('path: plugins/prism_ui', 'path: ../prism_ui')

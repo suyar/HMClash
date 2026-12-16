@@ -50,13 +50,13 @@ git merge --no-ff --no-commit "refs/tags/$tag"
 | 检查范围 | 合并时核对 |
 | --- | --- |
 | Flutter、Dart、Prism | SDK 约束、平台分支、主题和导航、七种语言、生成代码、构建钩子。仅在构建副本应用覆盖。 |
-| 内核和原生接口 | Go 版本、协议和字段、TLS、Rust ABI、N-API、系统 VPN 描述符、DNS、进程规则、扩展生命周期。检查 prepare.py 的每个替换点。 |
+| 内核和原生接口 | Go 版本、协议和字段、TLS、Rust ABI、N-API、系统 VPN 描述符、DNS、进程规则、扩展生命周期。检查 `prepare.py` 与 `concord_build.py` 的每个替换点。复核移动端 ABI、tsnet 的 Go 工具链及 TLS、事件订阅重建、路由字段和系统调用。 |
 | 持久化和资源 | 从上一个公开版本验证配置和数据库迁移、订阅校验、四库来源、备份恢复。确认敏感数据留在沙箱。 |
 | 鸿蒙入口 | 以[适配矩阵](COMPATIBILITY.md)为准核对权限、普通包降级路径、选择器、桌面操作、应用内更新和分应用代理。 |
 
 ## 3. 对齐版本并回归
 
-升级时让 `pubspec.yaml`、`ohos/AppScope/app.json5`、锁文件的版本与上游一致。核对 `releaseTag` 和中英文 README 的发布链接、克隆命令、工具链。检查 `.build/review.csv` 中的 changed、removed 和新增入口，按实际复核更新哈希和未决事项。将改动加入暂存区，检查 `git diff --cached --submodule=log`。升级时保留双亲合并提交，修订使用常规提交。
+升级时让 `pubspec.yaml`、`ohos/AppScope/app.json5`、锁文件的应用版本与上游一致。鸿蒙构建号需高于已安装版本。若上游构建号偏低，记录差异并取鸿蒙上一构建号加一。核对 `releaseTag` 和中英文 README 的发布链接、克隆命令、工具链。检查 `.build/review.csv` 中的 changed、removed 和新增入口，按实际复核更新哈希和未决事项。将改动加入暂存区，检查 `git diff --cached --submodule=log`。升级时保留双亲合并提交，修订使用常规提交。
 
 ```powershell
 python harmony/release.py verify
@@ -67,7 +67,7 @@ python harmony/test_process.py
 python harmony/test_host.py
 ```
 
-按[回归计划](PLAN.md)运行受影响的专项和真机用例。记录设备 API、签名类别、成功和失败、跳过原因、最终恢复状态。区分首次失败与独立重跑，对照基线的文件、用例和失败原因。新增鸿蒙失败、无法解释的相关回归、基线不符或隐私风险未排除时暂停发布。历史失败和未实测项写入 [VALIDATION.md](VALIDATION.md) 和发布说明。
+按[回归计划](PLAN.md)运行受影响的专项和真机用例。`--ipc-test` 检查 tsnet 导出函数返回的 ABI 版本。上游 Cargo 自带的桌面 tsnet 编译步骤可能提示未生成库，鸿蒙脚本会单独使用 Go 和 DevEco SDK 交叉编译，校验两个 Go 动态库的 TLS 并检查 HAP 中的 `libconcord_tsnet.so`。记录设备 API、签名类别、成功和失败、跳过原因、最终恢复状态。区分首次失败与独立重跑，对照基线的文件、用例和失败原因。新增鸿蒙失败、无法解释的相关回归、基线不符或隐私风险未排除时暂停发布。历史失败和未实测项写入 [VALIDATION.md](VALIDATION.md) 和发布说明。
 
 ## 4. 审查和构建
 

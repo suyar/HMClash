@@ -1,14 +1,14 @@
 {
   "upstream": "concord-net/FlClash",
-  "tag": "v0.9.5",
-  "releaseTag": "hmclash/v0.9.5+3",
-  "versionCode": 2026110402,
-  "goVersion": "go1.27.2",
-  "published": "2026-11-26T08:31:49Z",
-  "commit": "deba70d80d2af509171f9c6465de9d14719f0399",
+  "tag": "v0.9.6",
+  "releaseTag": "hmclash/v0.9.6",
+  "versionCode": 2026110403,
+  "goVersion": "go1.27.3",
+  "published": "2026-12-15T10:39:25Z",
+  "commit": "dc3f620159197a3bfeb99f6d70185266d314de42",
   "submodules": {
-    "core/Clash.Meta": "fea29264f541cba170bb8b7dda84697aa1dbcc3b",
-    "plugins/prism_ui": "cae9a43572bddb9b20b9350ef7fde3f434a758c7"
+    "concord": "1a5fa60285bc2a864a5cd539c55a81f13b31eba0",
+    "plugins/prism_ui": "be311026e8951345a39a9152559aa924fd9dc021"
   },
   "flutter": {
     "repository": "https://gitcode.com/CPF-Flutter/flutter_flutter.git",
@@ -41,5 +41,6 @@
     }
   },
   "bundle": "com.follow.hmclash",
-  "appName": "HMClash"
+  "appName": "HMClash",
+  "rustVersion": "1.100.0"
 }

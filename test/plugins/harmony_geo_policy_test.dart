@@ -15,7 +15,7 @@ import '../helpers/test_app.dart';
 
 void main() {
   const site = GeoResource.GEOSITE;
-  const ip = GeoResource.GEOIP;
+  const ip = GeoResource.MMDB;
   const global = 'https://global.test/ip';
   const remote = 'https://subscription.test/site?key=private';
   const custom = 'https://custom.test/site';

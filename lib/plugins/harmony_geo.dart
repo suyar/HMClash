@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -6,7 +7,7 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:path/path.dart' show basename;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:fl_clash/common/yaml.dart';
 
 bool validGeoUrl(String value) {
   final uri = Uri.tryParse(value);
@@ -25,6 +26,23 @@ Map<GeoResource, String> subscriptionGeoUrls(ProfileType type, Object? raw) {
         resource: url.trim(),
   };
 }
+
+// Concord supplies defaults for omitted keys, so only the source file can distinguish them.
+Future<Map<GeoResource, String>> readSubscriptionGeoUrls(String path) =>
+    Isolate.run(() async {
+      final text = await File(path).readAsString();
+      if (text.contains('geox-url')) {
+        try {
+          final raw = loadPlainYaml(text);
+          if (raw is Map) {
+            return subscriptionGeoUrls(ProfileType.url, raw['geox-url']);
+          }
+        } on FormatException {
+          return const <GeoResource, String>{};
+        }
+      }
+      return const <GeoResource, String>{};
+    });
 
 extension HarmonyGeoPolicy on PatchClashConfig {
   Map<GeoResource, String> resolveGeoUrls(
@@ -59,47 +77,14 @@ const _original = {
   ),
 };
 
-const _liteGeoIpUrl =
-    'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat';
-const _liteGeoIp = (
-  212453,
-  '6cc5b584ae37866261592260a80effcb2b8da8f37d1d863152f02cf10bdd3ebd',
-);
-
-Future<Config> migrateHarmonyGeoUrls(
-  Config config,
-  Future<bool> Function(Config) save,
-  Future<void> Function() replaceLite,
-) async {
-  const key = 'harmony.geoipLite.v1';
-  final store = await SharedPreferences.getInstance();
-  if (store.getBool(key) != true) return config;
-  final patch = config.patchClashConfig;
-  if (patch.geoXUrl[GeoResource.GEOIP] != _liteGeoIpUrl) {
-    await store.remove(key);
-    return config;
-  }
-  await replaceLite();
-  final urls = {
-    ...patch.geoXUrl,
-    GeoResource.GEOIP: defaultGeoXUrl[GeoResource.GEOIP]!,
-  };
-  final next = config.copyWith(patchClashConfig: patch.copyWith(geoXUrl: urls));
-  if (await save(next)) await store.remove(key);
-  return next;
-}
-
 Future<void> installHarmonyGeo(
   File file,
-  Future<Uint8List> Function() load, {
-  bool replaceLite = false,
-}) async {
+  Future<Uint8List> Function() load,
+) async {
   // Preserve manually updated databases, including custom lists of the same size.
   if (await file.exists()) {
     final name = basename(file.path);
-    final original = replaceLite && name == GEOIP
-        ? _liteGeoIp
-        : _original[name];
+    final original = _original[name];
     if (original == null || await file.length() != original.$1) return;
     final digest = await sha256.bind(file.openRead()).first;
     if (digest.toString() != original.$2) return;

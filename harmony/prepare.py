@@ -3,6 +3,9 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+import re
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / '.build'
@@ -43,45 +46,9 @@ def runtime_overlay():
     return mapping
 
 
-def prepare_dns():
-    dns = ROOT / 'core/Clash.Meta/dns'
-    src = (dns / 'patch_android.go').read_text(encoding='utf8')
-    if not src.startswith('//go:build android\n'):
-        raise ValueError('Review upstream system DNS implementation')
-    dest = BUILD / 'system_common.go'
-    dest.write_text(src.replace('//go:build android', '//go:build ohos', 1)
-                    .replace('import (', 'import (\n\t"sync"')
-                    .replace('var systemResolver', 'var systemMu sync.RWMutex\nvar systemResolver')
-                    .replace('systemResolver = nil', 'systemMu.Lock()\n\t\tsystemResolver = nil\n\t\tsystemMu.Unlock()')
-                    .replace('systemResolver = transform(ns, nil)',
-                             'next := transform(ns, nil)\n\tsystemMu.Lock()\n\tsystemResolver = next\n\tsystemMu.Unlock()')
-                    .replace('return systemResolver, nil', 'systemMu.RLock()\n\tdefer systemMu.RUnlock()\n\treturn systemResolver, nil')
-                    .replace('for _, r := range systemResolver {',
-                             'clients, _ := c.getDnsClients()\n\tfor _, r := range clients {'), encoding='utf8')
-    path = dns.parent / 'constant/path.go'
-    cache = path.read_text(encoding='utf8')
-    origin = 'return P.Join(p.homeDir, "cache.db")'
-    if cache.count(origin) != 1:
-        raise ValueError('Review the Core cache path')
-    isolated = BUILD / 'path.go'
-    isolated.write_text(cache.replace(origin,
-        'if os.Getenv("HM_VPN_CORE") == "1" { return P.Join(p.homeDir, "vpn-cache.db") }\n\t' + origin),
-        encoding='utf8')
-    (BUILD / 'go-overlay.json').write_text(json.dumps({
-        'Replace': {str(dns / 'system_common.go'): str(dest), str(path): str(isolated),
-                    **process_overlay(BUILD), **runtime_overlay()}
-    }), encoding='utf8')
-
-
-def process_overlay(output):
-    tunnel = ROOT / 'core/Clash.Meta/tunnel/tunnel.go'
-    code = tunnel.read_text(encoding='utf8')
-    if code.count('if !features.Android {') != 1:
-        raise ValueError('Review upstream process resolver')
-    resolver = output / 'tunnel.go'
-    resolver.write_text(code.replace('if !features.Android {',
-        'if !features.Android && process.DefaultPackageNameResolver == nil {'), encoding='utf8')
-    return {str(tunnel): str(resolver)}
+def prepare_bridge():
+    BUILD.mkdir(exist_ok=True)
+    (BUILD / 'go-overlay.json').write_text(json.dumps({'Replace': runtime_overlay()}), encoding='utf8')
 
 
 def prepare_ui(dest=BUILD / 'prism_ui'):
@@ -101,5 +68,29 @@ def prepare_ui(dest=BUILD / 'prism_ui'):
 
 if __name__ == '__main__':
     BUILD.mkdir(exist_ok=True)
-    prepare_dns()
+    prepare_bridge()
     prepare_ui()
+
+
+def prepare_flutter_packages(dest):
+    config = ROOT / '.dart_tool/package_config.json'
+    packages = json.loads(config.read_text(encoding='utf8'))['packages']
+    overrides = ['dependency_overrides:']
+    for name in ['material_ui', 'cupertino_ui']:
+        uri, = [p['rootUri'] for p in packages if p['name'] == name]
+        source = (Path(url2pathname(urlparse(uri).path)) if uri.startswith('file:')
+                  else (config.parent / url2pathname(uri)).resolve())
+        target = dest.parent / name
+        if source != target:
+            shutil.copytree(source / 'lib', target / 'lib', dirs_exist_ok=True)
+            shutil.copy2(source / 'pubspec.yaml', target)
+        for file in (target / 'lib').rglob('*.dart'):
+            data = file.read_text(encoding='utf8')
+            if 'TargetPlatform.ohos || TargetPlatform.android' in data:
+                continue
+            modified = re.sub(r'TargetPlatform\.android(?=:| \|\|| =>)', 'TargetPlatform.ohos || TargetPlatform.android', data)
+            modified = modified.replace('TargetPlatform.ohos || TargetPlatform.android: PredictiveBackPageTransitionsBuilder()', 'TargetPlatform.android: PredictiveBackPageTransitionsBuilder()')
+            if modified != data:
+                file.write_text(modified, encoding='utf8', newline='\n')
+        overrides.append(f'  {name}:\n    path: ../{name}')
+    (dest / 'pubspec_overrides.yaml').write_text('\n'.join(overrides)+'\n', encoding='utf8')

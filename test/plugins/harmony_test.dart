@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony.dart';
@@ -19,7 +18,7 @@ class _VpnPeer {
     write: (line) => requests.add(
       line.startsWith('status ')
           ? line.trim()
-          : (jsonDecode(line) as Map)['id'] as String,
+          : line.trim().split(' ').last,
     ),
     close: () => unawaited(input.close()),
   );
@@ -159,7 +158,7 @@ void main() {
   );
 
   group('Harmony VPN screen lock', () {
-    const call = CoreMethodCall(id: '1', method: CoreMethod.coreInitialized);
+    const call = '1';
     late _VpnPeer first;
     late _VpnPeer next;
     late HarmonyVpn vpn;
@@ -186,12 +185,12 @@ void main() {
       () async {
         await first.join(vpn);
         vpn.setVisible(false);
-        final old = expectLater(vpn.invoke(call), throwsStateError);
+        final old = expectLater(vpn.check(call), throwsStateError);
         await first.input.close();
         await old;
         expect(vpn.active, isTrue);
         expect(attempts, 0);
-        final reply = vpn.invoke(call);
+        final reply = vpn.check(call);
         vpn.setVisible(true);
         vpn.setVisible(false);
         vpn.setVisible(true);
@@ -258,7 +257,7 @@ void main() {
       await first.join(vpn);
       vpn.setVisible(false);
       await first.input.close();
-      final queued = expectLater(vpn.invoke(call), throwsStateError);
+      final queued = expectLater(vpn.check(call), throwsStateError);
       vpn.detach();
       vpn.setVisible(true);
       await queued;
@@ -270,7 +269,7 @@ void main() {
     test('stop during recovery ignores a late handshake', () async {
       await first.join(vpn);
       await first.input.close();
-      final reply = expectLater(vpn.invoke(call), throwsStateError);
+      final reply = expectLater(vpn.check(call), throwsStateError);
       vpn.detach();
       next.send('ready true');
       await next.input.close();
@@ -317,7 +316,6 @@ void main() {
       allowBypass: true,
       systemProxy: true,
       bypassDomain: ['example.test'],
-      stack: 'mips',
       mtu: 9000,
     );
     final applied = HarmonyVpn.effectiveOptions(original);
@@ -387,8 +385,8 @@ void main() {
     expect(await attach(first), isTrue);
     vpn.detach();
     expect(await attach(second), isTrue);
-    final reply = vpn.invoke(
-      const CoreMethodCall(id: '1', method: CoreMethod.coreInitialized),
+    final reply = vpn.check(
+      '1',
     );
     first.add(utf8.encode('1 {"result":false}\n'));
     await first.close();
@@ -425,8 +423,8 @@ void main() {
       remote.write('ready true\n');
       expect(await joined, isTrue);
       Future<String> send(String id) async {
-        final bytes = await vpn.invoke(
-          CoreMethodCall(id: id, method: CoreMethod.coreInitialized),
+        final bytes = await vpn.check(
+          id,
         );
         return utf8.decode(bytes);
       }
@@ -466,7 +464,6 @@ void main() {
       allowBypass: false,
       systemProxy: false,
       bypassDomain: [],
-      stack: 'mips',
     );
     bool valid(List<String> routes, {bool ipv6 = false, int api = 22}) =>
         HarmonyVpn.validRoutes(
@@ -497,7 +494,6 @@ void main() {
       allowBypass: false,
       systemProxy: false,
       bypassDomain: [],
-      stack: 'mips',
     );
     expect(await HarmonyVpn.tunnelRoutes(options), isEmpty);
     final split = await const Tun().vpnRouteAddress(bypassPrivateRoute: true);

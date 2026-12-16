@@ -16,7 +16,6 @@ static inline bool sendBytes(Post post, Dart_Port port, uint8_t *data, intptr_t 
 import "C"
 
 import (
-	"core"
 	"net"
 	"os"
 	"strconv"
@@ -28,29 +27,6 @@ import (
 
 func postBytes(post C.Post, port C.Dart_Port, data []byte) bool {
 	return bool(C.sendBytes(post, port, (*C.uint8_t)(unsafe.Pointer(unsafe.SliceData(data))), C.intptr_t(len(data))))
-}
-
-func sender(post C.Post, port C.Dart_Port) func([]byte) {
-	return func(data []byte) { postBytes(post, port, data) }
-}
-
-//export HMInvoke
-func HMInvoke(post C.Post, port C.Dart_Port, request *C.char) {
-	core.InvokeMethod(C.GoString(request), sender(post, port))
-}
-
-//export HMDns
-func HMDns(servers *C.char) {
-	core.UpdateDns(C.GoString(servers))
-}
-
-//export HMEvents
-func HMEvents(post C.Post, port C.Dart_Port) {
-	if port == 0 {
-		core.SetEventListener(nil)
-		return
-	}
-	core.SetEventListener(sender(post, port))
 }
 
 // Abstract sockets have no filesystem ACL. Check the kernel-reported UID at both ends.

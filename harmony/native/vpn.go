@@ -17,15 +17,11 @@ static int bindPhysical(int fd, int id) {
     if (code) OH_LOG_Print(LOG_APP, LOG_WARN, 0, "HMClash", "Socket bind failed %{public}d", code);
     return code;
 }
-static void probeStatus(int rejected) {
-    OH_LOG_Print(LOG_APP, LOG_INFO, 0, "HMClash", "Probe route %{public}s", rejected ? "REJECT" : "DIRECT");
-}
 */
 import "C"
 import (
 	"bufio"
 	"bytes"
-	"core"
 	"encoding/json"
 	"net"
 	"net/netip"
@@ -39,15 +35,12 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
-
-	"github.com/metacubex/mihomo/log"
 )
 
 type tunnelOptions struct {
 	Home        string
 	Setup       json.RawMessage
 	Version     int
-	Stack       string
 	Address     string
 	DNS         string
 	Resolvers   string
@@ -79,35 +72,7 @@ func HMNetwork(id C.int, addresses *C.char) {
 		return
 	}
 	old := physicalNet.Swap(int32(id))
-	core.UpdateDns(physicalResolvers(C.GoString(addresses)))
-	if old != int32(id) {
-		core.ResetNetwork()
-	}
-}
-
-func traceProbe() {
-	sub := log.Subscribe()
-	defer log.UnSubscribe(sub)
-	timeout := time.After(12 * time.Second)
-	for {
-		select {
-		case event, ok := <-sub:
-			if !ok {
-				return
-			}
-			if event.LogLevel != log.INFO || !strings.Contains(event.Payload, "developer.huawei.com:443") {
-				continue
-			}
-			switch {
-			case strings.Contains(event.Payload, "REJECT"):
-				C.probeStatus(1)
-			case strings.Contains(event.Payload, "DIRECT"):
-				C.probeStatus(0)
-			}
-		case <-timeout:
-			return
-		}
-	}
+	updateNetwork(C.GoString(addresses), old != int32(id))
 }
 
 var ownerSequence atomic.Uint32
@@ -239,19 +204,22 @@ func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess, start
 		return
 	}
 	client = c
-	core.SetEventListener(func(data []byte) { send(c, &mu, "event", data) })
 	tunnelLock.Unlock()
 	defer func() {
 		tunnelLock.Lock()
 		if client == c {
 			client = nil
-			core.SetEventListener(nil)
 		}
 		tunnelLock.Unlock()
 	}()
 	if owner != nil {
 		owner.reloadCatalog()
 	}
+	session := openSession(func(data []byte) { send(c, &mu, "event", data) })
+	if session == nil {
+		return
+	}
+	defer closeSession(session)
 	send(c, &mu, "ready", []byte(strconv.FormatInt(started, 10)))
 	scanner := bufio.NewScanner(c)
 	scanner.Buffer(make([]byte, 65536), 64<<20)
@@ -282,14 +250,17 @@ func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess, start
 			send(c, &mu, "apps", list)
 			continue
 		}
-		var call struct{ ID string }
-		if json.Unmarshal([]byte(line), &call) != nil {
+		if strings.HasPrefix(line, "ping ") {
+			id := strings.TrimPrefix(line, "ping ")
+			if _, err := strconv.ParseUint(id, 10, 64); err != nil {
+				return
+			}
+			send(c, &mu, id, []byte(`{"id":"`+id+`","result":true}`))
+			continue
+		}
+		if !sendFrame(session, []byte(line)) {
 			return
 		}
-		if _, err := strconv.ParseUint(call.ID, 10, 64); err != nil {
-			return
-		}
-		core.InvokeMethod(line, func(data []byte) { send(c, &mu, call.ID, data) })
 	}
 }
 
@@ -301,8 +272,7 @@ func runTunnel(fd int, params string, resolver C.uintptr_t) {
 			_ = syscall.Close(fd)
 		}
 		if phase.Load() != 2 {
-			core.StopTun()
-			core.StopListener()
+			stopEngine()
 			phase.Store(-1)
 		}
 	}()
@@ -313,22 +283,10 @@ func runTunnel(fd int, params string, resolver C.uintptr_t) {
 	if os.Setenv("HM_VPN_CORE", "1") != nil {
 		return
 	}
-	init, _ := json.Marshal(core.InitParams{HomeDir: opts.Home, Version: opts.Version})
-	core.UpdateDns(physicalResolvers(opts.Resolvers))
-	result := make(chan string, 1)
-	core.QuickSetup(string(init), string(opts.Setup), func(message string) { result <- message })
-	if <-result != "" || phase.Load() != 1 {
-		return
-	}
-	if opts.TrafficTest {
-		go traceProbe()
-	}
 	physicalNet.Store(int32(opts.PhysicalNet))
 	owner := &protectedProcess{resolver: resolver, canIdentify: opts.Version >= 23, names: make(map[int]string), home: opts.Home}
 	owner.reloadCatalog()
-	started := core.StartTun(owner, fd, opts.Stack, opts.Address, opts.DNS, string(opts.Options))
-	fd = -1
-	if !started {
+	if !startEngine(owner, &fd, opts) || phase.Load() != 1 {
 		return
 	}
 	startIPC(false, owner)
@@ -367,6 +325,10 @@ func HMProbe() C.int {
 	if !phase.CompareAndSwap(0, 1) {
 		return 0
 	}
+	if !startConcord() {
+		phase.Store(0)
+		return 0
+	}
 	startIPC(true, nil)
 	if phase.Load() != 2 {
 		phase.Store(0)
@@ -390,7 +352,7 @@ func HMState() C.int { return C.int(phase.Load()) }
 
 //export HMTraffic
 func HMTraffic(onlyProxy C.int) *C.char {
-	return C.CString(core.GetTraffic(onlyProxy != 0))
+	return C.CString(currentTraffic(onlyProxy != 0))
 }
 
 //export HMStop
@@ -414,10 +376,9 @@ func closeTunnel() {
 		_ = client.Close()
 		client = nil
 	}
-	core.SetEventListener(nil)
+
 	if os.Getenv("HM_VPN_CORE") == "1" {
-		core.StopTun()
-		core.StopListener()
+		stopEngine()
 	}
 	phase.Store(0)
 }

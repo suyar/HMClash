@@ -4,7 +4,7 @@
 
 # HMClash
 
-面向鸿蒙 HarmonyOS 的开源代理客户端，基于 [FlClash](https://github.com/concord-net/FlClash) 和 [mihomo](https://github.com/MetaCubeX/mihomo) 开发。
+面向鸿蒙 HarmonyOS 的开源代理客户端，基于 [FlClash](https://github.com/concord-net/FlClash) 和 [Concord](https://github.com/concord-net/concord) 开发。
 
 [English](README.md) · **简体中文**
 
@@ -14,7 +14,7 @@
 
 ## 项目进展
 
-HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线为 [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5)。
+HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线为 [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6)。
 [HMClash v0.9.5 修订版 3 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+3)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
 
 `com.follow.hmclash` 已在华为 Mate X5（HarmonyOS 7.0，API 26）上通过启动和核心响应检查。
@@ -23,7 +23,7 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 ## 使用说明
 
 - **配置管理**　可导入订阅链接或创建本地配置。HMClash 不提供代理服务器或订阅服务。
-- **规则分流**　可切换代理组、测试延迟，使用 mihomo 规则分流。点按首页的当前配置卡片，在「外部资源」中查看订阅自带的规则集。
+- **规则分流**　可切换代理组、测试延迟，使用 Concord 规则分流。点按首页的当前配置卡片，在「外部资源」中查看订阅自带的规则集。
 - **运行诊断**　可查看连接、DNS 查询和日志。分享诊断信息前，请移除订阅链接、凭据和设备标识。
 
 ### 数据库来源
@@ -34,9 +34,9 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 | --- | --- |
 | 跟随 FlClash（默认） | 使用应用内设置的全局地址。 |
 | 优先使用订阅 | 逐项采用当前订阅 `geox-url` 中的有效地址，缺项沿用全局地址。 |
-| 自定义来源 | 单独保存四个地址，点按对应的数据库即可修改。 |
+| 自定义来源 | 单独保存三个地址，点按对应的数据库即可修改。 |
 
-切换来源时会继续使用可用的本地文件。应用配置时若缺少 GEOIP 或 GEOSITE 分类，HMClash 会尝试更新对应的数据库并重新校验整份配置。每次应用配置时，每个库最多下载一次。校验失败会保留或恢复原文件。
+切换来源时会继续使用可用的本地文件。Concord 通过 MMDB 处理 GEOIP 规则，随包保留的 GEOIP.dat 仅用于兼容旧版。缺少 GEOSITE 分类时，HMClash 会尝试更新一次域名数据库，再重新编译规则。
 
 ## 从源码构建
 
@@ -48,8 +48,8 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 | --- | --- |
 | Git、Python | 安装 Git for Windows，建议使用 Python 3.10 或更高版本，确保终端可运行 `git` 和 `python`。 |
 | DevEco Studio | 安装 HarmonyOS SDK 和 Native SDK（NDK）。[工程配置](ohos/build-profile.json5)声明兼容版本 `5.0.5(17)`，目标版本 `26.0.0`。 |
-| Go | 使用 **1.27.2**。鸿蒙适配依赖这个版本的 ARM64 运行时代码。 |
-| Rust | 通过 rustup 安装稳定版 Rust 和 Cargo，使用 Windows MSVC 工具链及 Visual Studio C++ 生成工具。 |
+| Go | 使用 **1.27.3**。鸿蒙适配依赖这个版本的 ARM64 运行时代码。 |
+| Rust | 通过 rustup 安装 Rust 1.100.0 和 Cargo，使用 Windows MSVC 工具链及 Visual Studio C++ 生成工具。 |
 | Flutter OH | 构建脚本自动下载 `3.50.0+ohos-0.0.1-pre` 至 `.build/flutter`，无需单独安装 Flutter。 |
 
 首次构建需要联网获取 GitHub 子模块、GitCode 上的 Flutter OH、各语言依赖、SQLite 源码和四个地理数据库。版本与校验值见 [release.json](harmony/release.json)。
@@ -58,10 +58,10 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 
 已有包含 `harmony/build.py` 的 Git 工作区时，进入仓库根目录，直接执行第 2 步。
 
-鸿蒙开发和发版统一使用默认分支 `ohos`，`main` 跟踪 FlClash 上游主分支。复现已发布版本时，按下方命令克隆发布标签。开发鸿蒙版时，将命令中的 `hmclash/v0.9.5+3` 换成 `ohos`。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
+鸿蒙开发和发版使用默认分支 `ohos`，`main` 跟踪上游主分支。以下命令构建开发版。复现旧版本时克隆对应的 HMClash 标签，按该标签的文档构建。当前需要上游 `v0.9.6` 标签和两个子模块。
 
 ```powershell
-git clone -c core.autocrlf=false --branch hmclash/v0.9.5+3 https://github.com/suyar/HMClash.git HMClash
+git clone -c core.autocrlf=false --branch ohos https://github.com/suyar/HMClash.git HMClash
 Set-Location HMClash
 ```
 
@@ -77,18 +77,20 @@ $ohos = Join-Path $env:DEVECO_SDK_HOME 'default/openharmony'
 $hdc = Join-Path $ohos 'toolchains/hdc.exe'
 Test-Path "$ohos/native/llvm/bin/clang.exe"
 Test-Path $hdc
-go -C core env GOVERSION
-rustup target add aarch64-unknown-linux-ohos
+$env:GOTOOLCHAIN = 'go1.27.3'
+go env GOVERSION
+rustup toolchain install 1.100.0
+rustup target add --toolchain 1.100.0 aarch64-unknown-linux-ohos
 ```
 
-两次 `Test-Path` 均应返回 `True`，Go 应输出 `go1.27.2`。随后通过 HTTPS 初始化子模块，校验上游标签、内核和 UI 组件的提交版本。
+两次 `Test-Path` 均应返回 `True`，Go 应输出 `go1.27.3`。随后通过 HTTPS 初始化子模块，校验上游标签、内核和 UI 组件的提交版本。
 
 ```powershell
 git -c "url.https://github.com/.insteadOf=git@github.com:" submodule update --init --recursive
 python harmony/release.py verify
 ```
 
-看到 `Verified v0.9.5` 后继续。若本地缺少标签，先执行 `git fetch origin tag v0.9.5` 再重新校验。
+看到 `Verified v0.9.6` 后继续。若本地缺少标签，先执行 `git fetch origin tag v0.9.6` 再重新校验。
 
 ### 3. 构建未签名 HAP
 
@@ -98,7 +100,7 @@ python harmony/release.py verify
 python harmony/build.py
 ```
 
-脚本编译 mihomo、VPN 桥接库、Rust 和 SQLite，在 `.build/app` 生成 Flutter 工程并打包。默认安全模式关闭代理监听和系统 VPN。构建结束时会校验包名、版本、图标、ARM64 动态库和数据库，并输出 HAP 路径与 SHA-256。
+脚本编译 Concord、VPN 桥接库、Rust 和 SQLite，在 `.build/app` 生成 Flutter 工程并打包。默认安全模式关闭代理监听和系统 VPN。构建结束时会校验包名、版本、图标、ARM64 动态库和数据库，并输出 HAP 路径与 SHA-256。
 
 产物目录为 `.build/app/ohos/entry/build/default/outputs/default/`。首次构建生成 `entry-default-unsigned.hap`，真机安装需要下一步生成的 `entry-default-signed.hap`。
 
@@ -142,5 +144,5 @@ python harmony/device.py
 
 ## 致谢与许可
 
-HMClash 移植自 [FlClash](https://github.com/concord-net/FlClash)，使用 [mihomo](https://github.com/MetaCubeX/mihomo) 核心和 [MetaCubeX 规则数据](https://github.com/MetaCubeX/meta-rules-dat)。
+HMClash 移植自 [FlClash](https://github.com/concord-net/FlClash)，使用 [Concord](https://github.com/concord-net/concord) 核心和 [MetaCubeX 规则数据](https://github.com/MetaCubeX/meta-rules-dat)。
 项目采用 [GNU GPL v3.0 许可证](LICENSE)。

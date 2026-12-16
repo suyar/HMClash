@@ -15,6 +15,14 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(enabled, json.loads(source))
         self.assertEqual(entry_manifest(source, False), source)
 
+    def test_concord_toolchain_and_ipc_probe(self):
+        tsnet = ROOT / 'concord/crates/tsnet/go'
+        self.assertIn('toolchain ' + LOCK['goVersion'], (tsnet / 'go.mod').read_text().splitlines())
+        abi, = [line.split()[-1] for line in (tsnet / 'cts.h').read_text(encoding='utf8').splitlines()
+                if line.startswith('#define CTS_ABI_VERSION ')]
+        probe = (ROOT / 'lib/plugins/harmony_vpn.dart').read_text(encoding='utf8')
+        self.assertIn('version() != ' + abi + ')', probe)
+
     def test_harmony_identity(self):
         app_scope = ROOT / 'ohos/AppScope'
         entry = ROOT / 'ohos/entry/src/main'
@@ -56,15 +64,16 @@ class ReviewTest(unittest.TestCase):
     def test_geo_files_match_flutter_and_core_defaults(self):
         base = 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/'
         flutter = (ROOT / 'lib/models/clash_config.dart').read_text(encoding='utf8')
-        core = (ROOT / 'core/Clash.Meta/config/config.go').read_text(encoding='utf8')
+        core = (ROOT / 'concord/crates/config/src/keys.rs').read_text(encoding='utf8')
         files = LOCK['geo']['files']
         self.assertEqual({key: source['name'] for key, source in files.items()}, {
             'GEOIP.dat': 'geoip.dat', 'GEOSITE.dat': 'geosite.dat',
             'GEOIP.metadb': 'geoip.metadb', 'ASN.mmdb': 'GeoLite2-ASN.mmdb',
         })
         for source in files.values():
-            self.assertIn(base + source['name'], flutter)
-            self.assertIn(base + source['name'], core)
+            if source['name'] != 'geoip.dat':
+                self.assertIn(base + source['name'], flutter)
+                self.assertIn('{base}/' + source['name'], core)
             self.assertRegex(source['sha256'], r'^[a-f0-9]{64}$')
 
     def test_previous_review_only_matches_identical_source(self):

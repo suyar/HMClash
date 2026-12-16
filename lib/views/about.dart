@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:fl_clash/plugins/harmony_release.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/plugins/harmony_release.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/dashboard/widgets/live_status.dart';
+import 'package:fl_clash/views/dashboard/widgets/live_status_builtin.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,28 +16,22 @@ class AboutView extends ConsumerWidget {
   const AboutView({super.key});
 
   Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
-    if (ref.read(loadingProvider(LoadingTag.checkUpdate))) return;
-    final commonAction = ref.read(commonActionProvider.notifier);
-    final channel = ref.read(appSettingProvider).updateChannel;
-    final result = await globalState.loadingRun(
-      () async => (release: await request.checkForUpdate(channel)),
-      title: context.appLocalizations.checkUpdate,
-      tag: LoadingTag.checkUpdate,
-    );
-    if (result == null) return;
-    unawaited(
-      commonAction.checkUpdateResultHandle(data: result.release, isUser: true),
-    );
+    final outcome = await ref
+        .read(updateActionProvider.notifier)
+        .checkUpdate(user: true);
+    if (outcome == UpdateCheckOutcome.downloading && context.mounted) {
+      showLiveStatus(context, watchUpdateStatuses);
+    }
   }
 
   Widget _buildLinkItem({
-    required Glyph glyph,
+    required Widget leading,
     required String title,
     required String url,
     required String label,
   }) {
     return ListItem(
-      leading: _GlyphBadge(glyph: glyph),
+      leading: leading,
       title: Text(title),
       subtitle: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: const GlyphIcon(AppGlyphs.openExternal),
@@ -45,11 +41,74 @@ class AboutView extends ConsumerWidget {
     );
   }
 
+  Widget _buildMoreSection(
+    BuildContext context,
+    Widget Function(Glyph) buildLeading,
+  ) {
+    final appLocalizations = context.appLocalizations;
+    return generateSection(
+      title: appLocalizations.more,
+      items: [
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.code),
+          title: 'HMClash',
+          url: 'https://github.com/$harmonyRepository',
+          label: 'github.com/$harmonyRepository',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.layers),
+          title: 'FlClash',
+          url: 'https://github.com/$flClashRepository',
+          label: 'github.com/$flClashRepository',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.cpu),
+          title: appLocalizations.core,
+          url: 'https://github.com/concord-net/concord',
+          label: 'github.com/concord-net/concord',
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
-    final isLoading = ref.watch(loadingProvider(LoadingTag.checkUpdate));
-    final badgeRowHeight = _GlyphBadge.rowHeightOf(context);
+    final isLoading = ref.watch(
+      appUpdateStateProvider.select((state) => state is UpdateChecking),
+    );
+    final filledPrefixIcons = ListLeadingStyle.maybeOf(context)?.toneOf != null;
+    final badgeRowHeight = filledPrefixIcons
+        ? null
+        : MeasureScope.of(
+            context,
+          ).listTwoLineRowHeight(ListTextScope.of(context));
+
+    Widget buildLeading(Glyph glyph) {
+      if (filledPrefixIcons) return GlyphIcon(glyph);
+      return Builder(
+        builder: (context) {
+          final colorScheme = context.colorScheme;
+          return DecoratedBox(
+            decoration: ShapeDecoration(
+              color: context.raisedSurfaceLevel.colorOf(colorScheme),
+              shape: AppShape.md,
+            ),
+            child: SizedBox.square(
+              dimension: 40,
+              child: Center(
+                child: GlyphIcon(
+                  glyph,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
     return Scaffold(
       isLoading: isLoading,
       title: appLocalizations.about,
@@ -60,7 +119,6 @@ class AboutView extends ConsumerWidget {
         ),
         children: [
           _AboutHero(
-            isCheckingUpdate: isLoading,
             onCheckUpdate: () {
               _checkUpdate(context, ref);
             },
@@ -79,7 +137,7 @@ class AboutView extends ConsumerWidget {
             title: appLocalizations.update,
             items: [
               ConfigToggleItem(
-                leading: const _GlyphBadge(glyph: AppGlyphs.autoCheckUpdate),
+                leading: buildLeading(AppGlyphs.autoCheckUpdate),
                 minHeight: badgeRowHeight,
                 title: (l) => l.autoCheckUpdate,
                 selector: appSettingProvider.select(
@@ -90,7 +148,7 @@ class AboutView extends ConsumerWidget {
                     .update((state) => state.copyWith(autoCheckUpdate: value)),
               ),
               ConfigOptionsItem<UpdateChannel>(
-                leading: const _GlyphBadge(glyph: AppGlyphs.updateChannel),
+                leading: buildLeading(AppGlyphs.updateChannel),
                 minHeight: badgeRowHeight,
                 title: (l) => l.updateChannel,
                 options: UpdateChannel.values,
@@ -104,29 +162,7 @@ class AboutView extends ConsumerWidget {
               ),
             ],
           ),
-          generateSection(
-            title: appLocalizations.more,
-            items: [
-              _buildLinkItem(
-                glyph: AppGlyphs.code,
-                title: 'HMClash',
-                url: 'https://github.com/$harmonyRepository',
-                label: 'github.com/$harmonyRepository',
-              ),
-              _buildLinkItem(
-                glyph: AppGlyphs.link,
-                title: 'FlClash',
-                url: 'https://github.com/$flClashRepository',
-                label: 'github.com/$flClashRepository',
-              ),
-              _buildLinkItem(
-                glyph: AppGlyphs.cpu,
-                title: appLocalizations.core,
-                url: 'https://github.com/chen08209/Clash.Meta/tree/FlClash',
-                label: 'github.com/chen08209/Clash.Meta',
-              ),
-            ],
-          ),
+          _buildMoreSection(context, buildLeading),
         ],
       ),
     );
@@ -134,12 +170,10 @@ class AboutView extends ConsumerWidget {
 }
 
 class _AboutHero extends StatelessWidget {
-  final bool isCheckingUpdate;
   final VoidCallback onCheckUpdate;
   final VoidCallback onEnterDeveloperMode;
 
   const _AboutHero({
-    required this.isCheckingUpdate,
     required this.onCheckUpdate,
     required this.onEnterDeveloperMode,
   });
@@ -161,25 +195,20 @@ class _AboutHero extends StatelessWidget {
               decoration: ShapeDecoration(
                 color: context.raisedSurfaceLevel.colorOf(colorScheme),
                 shape: AppShape.all(AppCorner.fit(_logoSize)),
-                image: system.isHarmony
-                    ? const DecorationImage(
-                        image: AssetImage('assets/images/hm_background.png'),
-                        fit: BoxFit.cover,
-                      )
-                    : null,
               ),
-              child: SizedBox.square(
-                dimension: _logoSize,
-                child: Padding(
-                  padding: EdgeInsets.all(system.isHarmony ? 0 : _logoInset),
-                  child: Image.asset('assets/images/icon.png'),
+              child: Padding(
+                padding: const EdgeInsets.all(_logoInset),
+                child: Image.asset(
+                  'assets/images/icon.png',
+                  width: _logoSize - _logoInset * 2,
+                  height: _logoSize - _logoInset * 2,
                 ),
               ),
             ),
           ),
           const SizedBox(height: 20),
           Text(
-            system.appDisplayName,
+            appName,
             style: AppTextStyle.title2.of(context, emphasized: true),
           ),
           const SizedBox(height: 10),
@@ -216,7 +245,7 @@ class _AboutHero extends StatelessWidget {
             size: TonalButtonSize.bar,
             glyph: AppGlyphs.sync,
             label: appLocalizations.checkUpdate,
-            onPressed: isCheckingUpdate ? null : onCheckUpdate,
+            onPressed: onCheckUpdate,
           ),
         ],
       ),
@@ -246,38 +275,6 @@ class _Pill extends StatelessWidget {
           style: AppTextStyle.caption1
               .of(context, emphasized: true)
               .copyWith(color: foregroundColor),
-        ),
-      ),
-    );
-  }
-}
-
-class _GlyphBadge extends StatelessWidget {
-  final Glyph glyph;
-
-  const _GlyphBadge({required this.glyph});
-
-  /// A row with a subtitle stands this tall around the badge, so a row
-  /// without one takes the height too to keep the same margins.
-  static double rowHeightOf(BuildContext context) =>
-      MeasureScope.of(context).listTwoLineRowHeight(ListTextScope.of(context));
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(colorScheme),
-        shape: AppShape.md,
-      ),
-      child: SizedBox.square(
-        dimension: 40,
-        child: Center(
-          child: GlyphIcon(
-            glyph,
-            size: 20,
-            color: colorScheme.onSurfaceVariant,
-          ),
         ),
       ),
     );

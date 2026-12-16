@@ -4,7 +4,7 @@
 
 # HMClash
 
-An open-source proxy client for HarmonyOS, built on [FlClash](https://github.com/concord-net/FlClash) and [mihomo](https://github.com/MetaCubeX/mihomo).
+An open-source proxy client for HarmonyOS, built on [FlClash](https://github.com/concord-net/FlClash) and [Concord](https://github.com/concord-net/concord).
 
 **English** · [简体中文](README_zh_CN.md)
 
@@ -14,7 +14,7 @@ An open-source proxy client for HarmonyOS, built on [FlClash](https://github.com
 
 ## Project status
 
-HMClash is in development. This branch targets **ARM64 phones** and uses [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5) as its baseline.
+HMClash is in development. This branch targets **ARM64 phones** and uses [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6) as its baseline.
 The [HMClash v0.9.5 revision 3](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+3) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. System VPN support is experimental and requires API 22 or later.
 
 The `com.follow.hmclash` build has passed launch and core response checks on a Huawei Mate X5 running HarmonyOS 7.0 (API 26).
@@ -23,7 +23,7 @@ See the [validation log](harmony/VALIDATION.md) for the current build’s test r
 ## Using HMClash
 
 - **Profiles** — Import a subscription link or create a local profile. HMClash does not provide proxy servers or subscriptions.
-- **Routing** — Select proxy groups, test latency and use mihomo rules. Tap the active profile on the dashboard to see its external resources, including subscription rule sets.
+- **Routing** — Select proxy groups, test latency and use Concord rules. Tap the active profile on the dashboard to see its external resources, including subscription rule sets.
 - **Diagnostics** — Inspect connections, DNS queries and logs. Remove subscription URLs, credentials and device identifiers before sharing diagnostics.
 
 ### Database sources
@@ -34,9 +34,9 @@ Open **Tools → Resources → Database source**. The app bundles GEOIP, GEOSITE
 | --- | --- |
 | Follow FlClash (default) | Use the global URLs configured in the app. |
 | Prefer subscription | Use each valid `geox-url` entry from the active subscription and fall back to the global URL for any missing entry. |
-| Custom sources | Use four separately saved URLs. Tap a database to edit its URL. |
+| Custom sources | Use three separately saved URLs. Tap a database to edit its URL. |
 
-Changing the source keeps usable local files. If a profile needs a missing GEOIP or GEOSITE category, HMClash tries one download per affected database, validates the data and checks the whole profile again. If validation fails, it keeps or restores the previous files.
+Changing the source keeps usable local files. Concord uses MMDB for GEOIP rules. The legacy GEOIP.dat asset is bundled for compatibility. If a GEOSITE category is missing, HMClash updates the site database once and retries rule compilation.
 
 ## Build from source
 
@@ -48,8 +48,8 @@ These steps build an ARM64 HAP on Windows. Run them in one PowerShell session. I
 | --- | --- |
 | Git and Python | Install Git for Windows and Python (3.10 or later recommended). Make sure `git` and `python` are on your PATH. |
 | DevEco Studio | Install the HarmonyOS SDK and Native SDK (NDK). The [project configuration](ohos/build-profile.json5) declares `5.0.5(17)` as the compatible SDK and `26.0.0` as the target SDK. |
-| Go | Use **1.27.2**. The HarmonyOS port depends on this version of the ARM64 runtime. |
-| Rust | Use rustup to install stable Rust and Cargo with the Windows MSVC toolchain and Visual Studio C++ Build Tools. |
+| Go | Use **1.27.3**. The HarmonyOS port depends on this version of the ARM64 runtime. |
+| Rust | Use rustup to install Rust 1.100.0 and Cargo with the Windows MSVC toolchain and Visual Studio C++ Build Tools. |
 | Flutter OH | The build script downloads `3.50.0+ohos-0.0.1-pre` into `.build/flutter`. No separate Flutter installation is required. |
 
 The first build needs network access for GitHub submodules, Flutter OH on GitCode, package dependencies, SQLite sources and four Geo databases. See [release.json](harmony/release.json) for pinned versions and checksums.
@@ -58,10 +58,10 @@ The first build needs network access for GitHub submodules, Flutter OH on GitCod
 
 If your Git checkout already contains `harmony/build.py`, open the repository root and skip to step 2.
 
-HarmonyOS development and releases use the default branch `ohos`. The `main` branch tracks upstream FlClash. To reproduce the published build, clone the release tag below. To work on the latest HarmonyOS changes, replace `hmclash/v0.9.5+3` with `ohos`. The build also needs the upstream `v0.9.5` tag and both Git submodules.
+Build the development version from `ohos`. To reproduce an earlier release, check out its HMClash tag and follow the instructions at that tag. The current build needs both submodules and the upstream `v0.9.6` tag.
 
 ```powershell
-git clone -c core.autocrlf=false --branch hmclash/v0.9.5+3 https://github.com/suyar/HMClash.git HMClash
+git clone -c core.autocrlf=false --branch ohos https://github.com/suyar/HMClash.git HMClash
 Set-Location HMClash
 ```
 
@@ -77,18 +77,20 @@ $ohos = Join-Path $env:DEVECO_SDK_HOME 'default/openharmony'
 $hdc = Join-Path $ohos 'toolchains/hdc.exe'
 Test-Path "$ohos/native/llvm/bin/clang.exe"
 Test-Path $hdc
-go -C core env GOVERSION
-rustup target add aarch64-unknown-linux-ohos
+$env:GOTOOLCHAIN = 'go1.27.3'
+go env GOVERSION
+rustup toolchain install 1.100.0
+rustup target add --toolchain 1.100.0 aarch64-unknown-linux-ohos
 ```
 
-Both `Test-Path` calls should return `True` and Go should print `go1.27.2`. Initialize the submodules over HTTPS and verify the upstream tag, core and UI revisions.
+Both `Test-Path` calls should return `True` and Go should print `go1.27.3`. Initialize the submodules over HTTPS and verify the upstream tag, core and UI revisions.
 
 ```powershell
 git -c "url.https://github.com/.insteadOf=git@github.com:" submodule update --init --recursive
 python harmony/release.py verify
 ```
 
-Continue when you see `Verified v0.9.5`. If the tag is missing, run `git fetch origin tag v0.9.5` and repeat verification.
+Continue when you see `Verified v0.9.6`. If the tag is missing, run `git fetch origin tag v0.9.6` and repeat verification.
 
 ### 3. Build an unsigned HAP
 
@@ -98,7 +100,7 @@ For the release HAP, run `python harmony/build.py --release`. It builds Flutter 
 python harmony/build.py
 ```
 
-The script compiles mihomo, the VPN bridge, Rust and SQLite, then stages and packages the Flutter project in `.build/app`. The default safe mode keeps proxy listeners and the system VPN off. The script checks the bundle ID, version, icons, ARM64 libraries and databases, then prints the HAP path and SHA-256 hash.
+The script compiles Concord, the VPN bridge, Rust and SQLite, then stages and packages the Flutter project in `.build/app`. The default safe mode keeps proxy listeners and the system VPN off. The script checks the bundle ID, version, icons, ARM64 libraries and databases, then prints the HAP path and SHA-256 hash.
 
 Both builds use `.build/app/ohos/entry/build/default/outputs/default/`. The first build produces `entry-default-unsigned.hap`. Device installation requires `entry-default-signed.hap` from the next step.
 
@@ -142,5 +144,5 @@ The default build omits the restricted permission. Huawei limits `USE_FRAUD_APP_
 
 ## Credits and license
 
-HMClash adapts the [FlClash](https://github.com/concord-net/FlClash) interface and uses the [mihomo](https://github.com/MetaCubeX/mihomo) core and [MetaCubeX rule data](https://github.com/MetaCubeX/meta-rules-dat).
+HMClash adapts the [FlClash](https://github.com/concord-net/FlClash) interface and uses the [Concord](https://github.com/concord-net/concord) core and [MetaCubeX rule data](https://github.com/MetaCubeX/meta-rules-dat).
 HMClash is distributed under the [GNU GPL v3.0](LICENSE).

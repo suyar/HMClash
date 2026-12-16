@@ -13,11 +13,9 @@ mod linux;
 mod macos;
 #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), test))]
 mod screens;
-#[cfg(not(any(
-    all(target_os = "linux", not(target_env = "ohos")),
-    target_os = "macos",
-    windows
-)))]
+#[cfg(any(windows, test))]
+mod top_edge;
+#[cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)))]
 mod unsupported;
 #[cfg(windows)]
 mod windows;
@@ -26,11 +24,7 @@ mod windows;
 pub use linux::*;
 #[cfg(target_os = "macos")]
 pub use macos::*;
-#[cfg(not(any(
-    all(target_os = "linux", not(target_env = "ohos")),
-    target_os = "macos",
-    windows
-)))]
+#[cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)))]
 pub use unsupported::*;
 #[cfg(windows)]
 pub use windows::*;
@@ -41,19 +35,12 @@ static SINK: Mutex<Option<StreamSink<WindowSignal, SseCodec>>> = Mutex::new(None
 
 pub fn listen(sink: StreamSink<WindowSignal, SseCodec>) {
     *SINK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(sink);
-    #[cfg(any(
-        all(target_os = "linux", not(target_env = "ohos")),
-        target_os = "macos"
-    ))]
+    #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos"))]
     observe();
 }
 
 #[cfg_attr(
-    not(any(
-        all(target_os = "linux", not(target_env = "ohos")),
-        target_os = "macos",
-        windows
-    )),
+    not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)),
     allow(dead_code)
 )]
 fn emit(signal: WindowSignal) {
@@ -67,11 +54,7 @@ fn emit(signal: WindowSignal) {
 }
 
 #[cfg_attr(
-    not(any(
-        all(target_os = "linux", not(target_env = "ohos")),
-        target_os = "macos",
-        windows
-    )),
+    not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos", windows)),
     allow(dead_code)
 )]
 const GEOMETRY_SETTLE_MILLISECONDS: u32 = 150;

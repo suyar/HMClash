@@ -1,6 +1,6 @@
 # HMClash 鸿蒙移植与回归计划
 
-目标是保留 [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5) 的 Flutter 页面、prism_ui 组件、状态管理、数据迁移、Rust 编辑器和 Go 协议。鸿蒙实现的依据限于上游源码、[华为 Flutter 方案](https://developer.huawei.com/consumer/cn/doc/guidebook/solution-0000002784651007/)、DevEco SDK 声明和真机观测。每次升级重新执行以下清单。开发包专用标识为 `com.follow.hmclash`，禁止替换其他包或自动卸载。
+目标是保留 [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6) 的 Flutter 页面、prism_ui 组件、状态管理、数据迁移、Rust 编辑器和 Concord 协议。鸿蒙实现的依据限于上游源码、[华为 Flutter 方案](https://developer.huawei.com/consumer/cn/doc/guidebook/solution-0000002784651007/)、DevEco SDK 声明和真机观测。每次升级重新执行以下清单。开发包专用标识为 `com.follow.hmclash`，禁止替换其他包或自动卸载。
 
 ## 验收顺序
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 0 版本和阅读 | 锁定 release、两个子模块和工具链，索引所有源文件。按文件登记手工复核结论，逐项关联入口、触发动作、状态变化、外部副作用、失败和恢复路径 | 核对所有新增、修改、删除项。未读文件和遗漏入口计入待办 |
 | 1 启动 | NDK 交叉编译、Flutter 资源、签名、沙箱目录、版本、数据库、偏好和异常页 | 真机冷启动、热启动、二次启动、重启后配置保留，日志无初始化异常 |
-| 2 核心 | Go 调用、异步事件、请求关联、超时、溢出文件、日志、DNS、监听和重启 | 真机使用离线样例校验配置、规则和分组，验证大响应和重复启停。安全模式不启动代理 |
+| 2 核心 | Concord JSON-RPC 调用、异步事件、请求关联、超时、溢出文件、日志、DNS、监听和重启 | 真机使用离线样例校验配置、规则和分组，验证大响应和重复启停。安全模式不启动代理 |
 | 3 VPN | 依据 [Network Kit VPN 指南](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/net-vpnextension/) 和 [API](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-net-vpnextension/) 实现独立扩展进程、保护、路由、DNS、应用白名单和黑名单、通知、撤销、网络切换、进程回收 | 验证拒绝、取消、授权、失败回滚、快速切换、锁屏、断网恢复、UI 关闭后的流量和停止后的网络恢复。禁止仅凭开关显示判定成功 |
 | 4 平台服务 | 文件选择和导出、扫码与相册、剪贴板、外部浏览器、深链、应用图标、SSID、动态色、字体、后台任务与更新 | 对每项验证允许、拒绝、取消、无数据、超时、恢复。权限在使用时申请。平台限制逐项登记 |
 | 5 页面 | 逐项完成下表，补齐弹窗、长按、拖拽排序、搜索、手势、返回栈、键盘、空数据和失败提示 | 同一份测试数据对比上游页面。浅色、深色、横竖屏、折叠内外屏、大字号、中文与英文均有真机记录 |
@@ -35,11 +35,12 @@
 
 ## 本机重建
 
-使用 Windows PowerShell，在仓库根目录执行。需要 Git、Python 3、gh、Go 1.27、Rust 和 DevEco Studio。将 `DEVECO_SDK_HOME` 指向 DevEco Studio 的 sdk 目录。若无 SSH，子模块可以用上游同一地址的 HTTPS 形式在本地设置。构建脚本将 Flutter OH SDK 置于 .build/flutter，使用固定的 3.50.0 预览版，仅改写 .build 内的依赖副本。切换上游版本前重新生成隔离输入，保留本地签名。
+使用 Windows PowerShell，在仓库根目录执行。需要 Git、Python 3、gh、Go 1.27.3、Rust 1.100.0 和 DevEco Studio。将 `DEVECO_SDK_HOME` 指向 DevEco Studio 的 sdk 目录。若无 SSH，子模块可以用上游同一地址的 HTTPS 形式在本地设置。构建脚本将 Flutter OH SDK 置于 .build/flutter，使用固定的 3.50.0 预览版，仅改写 .build 内的依赖副本。切换上游版本前重新生成隔离输入，保留本地签名。
 
 ```powershell
 git submodule update --init --recursive
-rustup target add aarch64-unknown-linux-ohos
+rustup toolchain install 1.100.0
+rustup target add --toolchain 1.100.0 aarch64-unknown-linux-ohos
 python harmony/release.py verify
 python harmony/release.py index
 python harmony/release.py compare
@@ -85,7 +86,7 @@ python harmony/device.py --require-ipc
 
 从「工具 → 高级配置 → 网络」进入。系统代理行通过 [Network Kit](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-net-connection/) 查询默认 HTTP 代理，界面仅显示是否配置和 HMClash 自己的混合端口。使用 [WLAN 设置](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-settings/) 进入网络管理。普通应用无权写入企业全局代理，应用级代理不能代替全局代理。不要给 HMClash 自身设置回指混合端口的 HTTP 代理。手动配置 WLAN 时先确认本地监听可用，停用 HMClash 前移除手动配置。
 
-CA 证书管理调用 [Device Certificate Kit](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-certmanagerdialog/) 的系统 CA 页面。只验证系统页面打开与返回，不采集证书列表或改变信任。当前上游的 `rsFeature` 关闭，内核对 MITM 方法返回未实现。升级时重新检查 `core/common_test.go` 和证书接口，不能以系统管理页可用推断内核支持 HTTPS 解密。
+CA 证书管理调用 [Device Certificate Kit](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-certmanagerdialog/) 的系统 CA 页面。只验证系统页面打开与返回，不采集证书列表或改变信任。Concord 的 MITM 需要独立验证证书信任和流量处理。
 
 真机先记录 IPv6、DNS 劫持、VPN 和 WLAN 开关。按 IPv4、双栈、双栈并开启 DNS 劫持的顺序重启，逐次核对旧接口释放、新接口建立和实际请求。带 ID 的多 VPN 接口限 IPv4，双栈须使用不带 ID 的连接。IPv6 直连路由网关地址保持空字符串，见[华为开发者说明](https://developer.huawei.com/consumer/cn/forum/topic/0201192388844827553)。分流时补回被排除的虚拟 DNS 主机路由，核对 API 22 的 1024 条和 API 23 起的 10000 条上限。
 
@@ -153,7 +154,7 @@ API 23 起使用 Network Kit 查询连接所属 UID，优先采用 Bundle Manage
 
 可按名称、包名或有效 UID 搜索，轻点第三方应用的首字图标设置或重置本地图标。图片最多 512 KB，长宽均不超过 4096 像素。目录和缩略图共用 2 MiB。同步后尝试让正在运行的 VPN 为新连接重新加载映射，若提示重启则手动重启。验证进程规则时只用授权应用发起新连接，完成后还原设置。不要把设备 UID、应用清单或访问目标写进测试记录。
 
-运行 `python harmony/test_process.py` 验证当前内核的进程规则。该测试在临时目录使用与真机构建相同的 Go 覆盖文件，模拟系统返回已知包名、其他包名及仅 UID 三种结果。它不验证设备的包名可见性。真机另用只含测试应用的 UTF-8 文件验证选择、重复行、无效行、取消、保存和清空，再对照白名单生效前后的连接归属。
+运行 `python harmony/test_process.py` 验证应用目录、UID 映射、物理网络 DNS 过滤与合成路由日志解析。真机另用测试应用核验系统可见性、名单和连接归属。
 
 使用同一测试应用，在默认模式、黑名单和恢复后的默认模式分别触发新请求。对照 VPN 进程的连接归属和实际请求结果。停止后确认旧接口已释放，重复启停时核对扩展、网卡、计时和网络恢复。恢复原名单、模式、进程查找偏好和连接状态。
 
@@ -165,12 +166,12 @@ API 23 起使用 Network Kit 查询连接所属 UID，优先采用 Bundle Manage
 
 在工具的资源页切换数据库来源。跟随 FlClash 使用全局地址，优先使用订阅只覆盖 URL 订阅明确提供的 HTTP 或 HTTPS 项，自定义来源单独保存四项地址。订阅地址不写入全局偏好。切换策略只改变下载来源，本地分类可用时不会强制下载。手动更新、定时更新和配置应用时的自动修复都应使用当前策略。导入时的 YAML 语法检查不会下载数据库。
 
-升级时复查两个数据加载器的缺分类报错、配置解析时临时生效的 URL、热更新和配置合并。运行 `python harmony/test_host.py test/plugins/harmony_geo_policy_test.dart test/plugins/harmony_geo_test.dart test/views/resources_view_test.dart`。在 core 目录运行 `go test -count=1 -run TestHarmonyGeo .`。下载失败、缺少目标分类或完整配置复验失败时，保留旧库并报告错误。每次应用每种 DAT 最多下载一次。
+运行 `python harmony/test_host.py test/plugins/harmony_geo_policy_test.dart test/plugins/harmony_geo_test.dart test/views/resources_view_test.dart`。旧库迁移测试从本地 `v0.9.5` 标签提取原装数据库。Concord 会填充缺省地址，订阅来源必须单独从原文件提取。检查 MMDB、GEOSITE 与 ASN 的有效地址，确认配置编译缺失 GEOSITE 分类时仅刷新一次并重新校验。
 
 记录 VPN 初始状态，关闭代理后运行 `python harmony/build.py --signed --geo-test` 和 `python harmony/device.py --geo-test`。专项入口使用独立临时目录、合成 DAT 和本机回环服务器，按顺序检查以下行为。
 
 1. 解析扫码结果中的 `clash://install-config` 链接，检查首次导入、订阅流量信息、gzip 更新，以及校验失败时保留原文件并删除临时文件。
-2. 订阅缺项回退、两库连续更新、缓存命中和重试上限。
+2. 订阅缺项回退、GEOSITE 缺分类更新、缓存命中和重试上限。
 3. 把 SQLite 快照打包成 ZIP，经本机回环 WebDAV 上传和下载，检查不完整的 HTTP 206 响应不会覆盖已有备份。恢复配置与规则，检查导入副本清理，拒绝截断的归档和更高版本的数据库。升级上游后另用上一版生成的合成备份验证正向迁移。
 
 验证鸿蒙系统选择器时，两条命令都用 `--document-test` 代替 `--geo-test`。第一次取消保存，第二次将自动命名的 `HMClash-check-xxxxxxxx.zip` 保存到本机下载目录。第一次取消打开，第二次只选择刚才的 ZIP。确认原始字节一致、恢复成功且临时副本已清理后，删除本次生成的下载文件。不要选择个人备份或云盘。
@@ -207,7 +208,7 @@ hdc shell 'ping -c 1 -W 1 developer.huawei.com'
 | MMDB | GEOIP.metadb | https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb |
 | ASN | ASN.mmdb | https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb |
 
-更新内置文件时，核对 MetaCubeX 的 latest 发布文件 SHA-256 和 release 分支同名文件的 Git 对象，更新 `harmony/release.json` 中的 geo 提交和四个哈希。构建缓存与 HAP 内容均须通过校验。升级只替换与原装库大小和哈希完全一致的数据库。曾安装精简版测试包并沿用该版默认源的设备会一次性迁回完整 GEOIP。其他设备保留自选地址。若上游更新原装文件，复核旧库识别条件并将迁移样本与新库分开测试。运行 `python harmony/test_host.py test/plugins/harmony_geo_test.dart test/models/config_test.dart`。同时核对真机运行配置与四个沙箱文件，验证当前配置引用的分类存在。
+更新内置文件时，核对 MetaCubeX 的 latest 发布文件 SHA-256 和 release 分支同名文件的 Git 对象，更新 `harmony/release.json` 中的 geo 提交和四个哈希。构建缓存与 HAP 内容均须通过校验。升级只替换与原装库大小和哈希完全一致的数据库。GEOIP.dat 仅作旧版兼容，Concord 使用 MMDB 查询 GEOIP。若上游更新原装文件，复核旧库识别条件并将迁移样本与新库分开测试。运行 `python harmony/test_host.py test/plugins/harmony_geo_test.dart test/models/config_test.dart`。同时核对真机运行配置与四个沙箱文件，验证当前配置引用的分类存在。
 
 ## 合并上游正式版
 

@@ -3,19 +3,18 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/core/interface.dart';
-import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/harmony_geo.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 
-/// Every [CoreHandlerInterface] method passes through unless redeclared here.
-extension type CoreController._(CoreHandlerInterface _interface)
-    implements CoreHandlerInterface {
+/// The lifecycle of the Core and its [api], with the few operations that
+/// compose several calls or turn app models into API arguments.
+extension type CoreController._(CoreBackend _backend) implements CoreBackend {
   static CoreController? _instance;
 
   factory CoreController() {
@@ -25,17 +24,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
   }
 
   @visibleForTesting
-  factory CoreController.test(CoreHandlerInterface interface) {
-    return _instance = CoreController._(interface);
-  }
-
-  @visibleForTesting
-  CoreController.scoped(this._interface);
-
-  @visibleForTesting
-  static void resetInstance() {
-    _instance = null;
-  }
+  CoreController.scoped(this._backend);
 
   static Future<void> ensureHomeDir() async {
     final homePath = await appPath.homeDirPath;
@@ -47,17 +36,6 @@ extension type CoreController._(CoreHandlerInterface _interface)
     await system.grantHomeDirAccess(homePath);
   }
 
-  static Future<void> replaceHarmonyLiteGeoIp() async {
-    final file = File(join(await appPath.homeDirPath, GEOIP));
-    if (await file.exists()) {
-      await installHarmonyGeo(
-        file,
-        () => _geoBytes('assets/data/$GEOIP'),
-        replaceLite: true,
-      );
-    }
-  }
-
   static Future<Uint8List> _geoBytes(String asset) async {
     final bytes = await rootBundle.load(asset);
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
@@ -65,7 +43,11 @@ extension type CoreController._(CoreHandlerInterface _interface)
 
   static Future<void> initGeo() async {
     final homePath = await appPath.homeDirPath;
-    const geoFileNameList = [MMDB, GEOIP, GEOSITE, ASN];
+    final geoFileNameList = [
+      MMDB,
+      GEOSITE,
+      if (system.isHarmony) ...[GEOIP, ASN],
+    ];
     try {
       for (final geoFileName in geoFileNameList) {
         final geoFile = File(join(homePath, geoFileName));
@@ -79,7 +61,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
           continue;
         }
         // rootBundle inflates the asset on the platform thread, which Android
-        // shares with the UI: the four files stall frames for over 100 ms.
+        // shares with the UI: the files stall frames for over 100 ms.
         if (app case final app?) {
           await app.extractAsset(asset, geoFile.path);
           continue;
@@ -97,11 +79,18 @@ extension type CoreController._(CoreHandlerInterface _interface)
     }
   }
 
+  Service? get androidService => system.isHarmony
+      ? null
+      : switch (_backend) {
+          final CoreLib lib => lib.androidService,
+          _ => null,
+        };
+
   Future<void> init(int version) async {
     await ensureHomeDir();
     await initGeo();
-    final homeDirPath = await appPath.homeDirPath;
-    await _interface.init(InitParams(homeDir: homeDirPath, version: version));
+    if (system.isHarmony && service!.tunnelActive) return;
+    await api.init(home: await appPath.homeDirPath, sdkInt: version);
   }
 
   /// An age-encrypted config is rewritten in place into its plaintext, and a
@@ -115,17 +104,16 @@ extension type CoreController._(CoreHandlerInterface _interface)
       if (ageSecretKey.isEmpty) {
         throw const AgeSecretKeyRequiredException();
       }
-      await file.safeWriteAsString(
-        await _interface.decryptConfig(path, ageSecretKey),
-      );
+      final plain = await api.decryptConfig(path, ageSecretKey);
+      await file.safeWriteAsString(plain.text ?? '');
     }
-    final issue = await _interface.validateConfig(path);
+    final issue = await _firstIssue(path);
     if (issue == null) {
       return null;
     }
     final List<Map<String, dynamic>> proxies;
     try {
-      proxies = await _interface.convertProxies(path);
+      proxies = await api.convertSubscription(path);
     } on Exception {
       return issue;
     }
@@ -133,28 +121,35 @@ extension type CoreController._(CoreHandlerInterface _interface)
       return issue;
     }
     await file.safeWriteAsString(await encodeYamlTask({'proxies': proxies}));
-    return _interface.validateConfig(path);
+    return _firstIssue(path);
   }
+
+  Future<String?> _firstIssue(String path) async {
+    final issues = await api.validateConfig(path);
+    return issues.firstOrNull?.message;
+  }
+
+  Future<String?> validateConfig(String path) => _firstIssue(path);
 
   Future<Map<int, String>> validateProxies(List<Map<String, dynamic>> proxies) {
     if (proxies.isEmpty) {
       return Future.value(const {});
     }
-    return _interface.validateProxies(proxies);
+    return api.validateProxies(proxies);
   }
 
   Future<Map<int, String>> validateFilters(List<String> filters) {
     if (filters.isEmpty) {
       return Future.value(const {});
     }
-    return _interface.validateFilters(filters);
+    return api.validateFilters(filters);
   }
 
   Future<List<String>> encodeShareLinks(List<Map<String, dynamic>> proxies) {
     if (proxies.isEmpty) {
       return Future.value(const []);
     }
-    return _interface.encodeShareLinks(proxies);
+    return api.encodeLinks(proxies);
   }
 
   Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
@@ -163,79 +158,116 @@ extension type CoreController._(CoreHandlerInterface _interface)
     if (lines.isEmpty) {
       return Future.value(const []);
     }
-    return _interface.decodeShareLinks(lines);
+    return api.decodeLinks(lines);
   }
 
   Future<String?> validateConfigWithData(List<int> data) async {
-    final path = await appPath.tempFilePath;
+    final path = await appPath.coreTempFilePath;
     final file = File(path);
-    await file.safeWriteAsBytes(data);
     try {
-      return await _interface.validateConfig(path);
+      await file.safeWriteAsBytes(data);
+      return await _firstIssue(path);
     } finally {
       await file.safeDelete();
     }
   }
 
+  Future<List<ConfigWarning>> getConfigWarnings() async {
+    final warnings = await api.lastWarnings();
+    return warnings.map(warningOf).toList();
+  }
+
   Future<void> setupConfig({
     required SetupParams params,
     Future<void> Function()? preloadInvoke,
+    void Function()? onApplied,
+    int? generation,
   }) async {
-    if (preloadInvoke == null) {
-      return _interface.setupConfig(params);
-    }
-    if (system.isHarmony) {
-      // The VPN extension loads config.yaml written by the UI Core.
-      await _interface.setupConfig(params);
-      return preloadInvoke();
-    }
-    await (_interface.setupConfig(params), preloadInvoke()).wait;
-  }
-
-  Future<List<Group>> getProxiesGroups({
-    required ProxiesSortType sortType,
-    required DelayMap delayMap,
-    required Map<String, String> selectedMap,
-    required String defaultTestUrl,
-  }) async {
-    final proxiesData = await _interface.getProxies();
-    return toGroupsTask(
-      ComputeGroupsState(
-        proxiesData: proxiesData,
-        sortType: sortType,
-        delayMap: delayMap,
-        selectedMap: selectedMap,
-        defaultTestUrl: defaultTestUrl,
-      ),
+    final base = params.base;
+    final apply = api.applyConfig(
+      profilePath: base?.path,
+      overlay: base?.overlay,
+      selection: params.selectedMap,
+      options: coreOptionsArgOf(params.options),
+      host: params.host,
+      generation: generation,
     );
+    if (system.isHarmony) {
+      await apply;
+      service!.appliedSetup = params;
+      onApplied?.call();
+      await preloadInvoke?.call();
+      return;
+    }
+    if (preloadInvoke == null) {
+      await apply;
+      onApplied?.call();
+      return;
+    }
+    try {
+      await (apply, preloadInvoke()).wait;
+      onApplied?.call();
+    } on ParallelWaitError<Object?, (AsyncError?, AsyncError?)> catch (error) {
+      final applyError = error.errors.$1;
+      final preloadError = error.errors.$2;
+      if (applyError == null) {
+        onApplied?.call();
+      } else if (preloadError != null) {
+        commonPrint.log(
+          'preload failed alongside config apply: ${compactError(preloadError.error)}',
+          logLevel: coreFailureLogLevel(preloadError.error),
+        );
+      }
+      final failure = applyError ?? preloadError!;
+      Error.throwWithStackTrace(failure.error, failure.stackTrace);
+    }
   }
 
-  Future<Map<String, dynamic>> readConfig(int id) async {
+  Future<int> updateConfig(ConfigPatch patch, {int? generation}) =>
+      api.patchConfig(patch, generation: generation);
+
+  Future<Map<String, dynamic>> readConfig(
+    int id, {
+    bool requiredContent = false,
+  }) async {
     final path = await appPath.getProfilePath(id.toString());
-    final data = await _interface.readConfig(path);
-    data['rules'] = data['rule'];
-    data.remove('rule');
-    return data;
+    final read = await api.readConfig(path);
+    if (requiredContent && read.config == null) {
+      throw StateError('Missing profile content');
+    }
+    return read.config ?? {};
   }
 
   Future<Map<String, dynamic>> getProfileOutbounds(int id) async {
-    return _interface.getProfileOutbounds(
+    final outbounds = await api.profileOutbounds(
       await appPath.getProfilePath(id.toString()),
     );
+    return {
+      'proxies': [
+        for (final item in outbounds.proxies)
+          {'name': item.name, 'type': item.type},
+      ],
+      'proxy-groups': [
+        for (final item in outbounds.proxyGroups)
+          {'name': item.name, 'type': item.type},
+      ],
+    };
   }
 
   Future<String> buildProfile(SetupBase base) async {
-    return readSpilledText(await _interface.buildProfile(base));
+    final built = await api.buildProfile(base.path, base.overlay);
+    return built.text ?? '';
   }
 
   Future<String?> getProfileMatchTarget(int id) async {
     final path = await appPath.getProfilePath(id.toString());
-    return lastMatchTarget((await _interface.getProfileBase(path)).matchRules);
+    return lastMatchTarget((await api.inspectProfile(path)).matchRules);
   }
 
   Future<({ProfileBase base, String path})> getProfileBase(int id) async {
     final path = await appPath.getProfilePath(id.toString());
-    final base = await _interface.getProfileBase(path);
+    final inspect = await api.inspectProfile(path);
+    final base = profileBaseOf(inspect);
     final config = Map<String, dynamic>.from(base.config)..remove('rule');
     return (base: base.copyWith(config: config), path: path);
   }

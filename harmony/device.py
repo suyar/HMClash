@@ -51,14 +51,18 @@ def launch(require_ipc, geo_test=False, document_test=False, catalog_test=False)
                 return
             time.sleep(1)
         raise RuntimeError('Isolated subscription, Geo or backup test did not pass')
-    messages = hdc('shell', f'hilog -x -P {pid} | grep -F "HMClash:"')
+    for _ in range(18):
+        messages = hdc('shell', f'hilog -x -P {pid} | grep -F "HMClash:"')
+        if 'Navigator ready, Core probe passed' in messages or hdc('shell', 'pidof ' + BUNDLE) != pid:
+            break
+        time.sleep(1)
     if 'Navigator ready, Core probe passed' not in messages:
         raise RuntimeError('Navigation or Core response probe did not pass')
     if require_ipc and 'VPN IPC probe passed' not in messages:
         raise RuntimeError('Unix socket probe not observed')
-    if re.search(r'HMClash: (Flutter|Bootstrap) ', messages):
+    if re.search(r'HMClash: (Flutter|Bootstrap) ', messages) or hdc('shell', 'pidof ' + BUNDLE) != pid:
         raise RuntimeError('A startup exception was reported')
-    print('Navigator present, four Core replies matched, process alive at seven seconds')
+    print('Navigator present, four Core replies matched, process still alive')
 
 
 def main():
@@ -87,7 +91,7 @@ def main():
         installed = hdc('install', '-r', str(hap))
         if 'success' not in installed.lower():
             raise RuntimeError(installed)
-        print('Isolated install completed')
+        print('In-place installation completed')
     launch(args.require_ipc, args.geo_test, args.document_test, args.catalog_test)
 
 

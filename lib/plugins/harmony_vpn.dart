@@ -11,7 +11,6 @@ import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony.dart';
 
@@ -69,6 +68,9 @@ class HarmonyVpn {
   );
 
   static Future<void> verifyIpc() async {
+    final version = DynamicLibrary.open('libconcord_tsnet.so')
+        .lookupFunction<Int32 Function(), int Function()>('cts_abi_version');
+    if (version() != 12) throw StateError('Concord tsnet ABI mismatch');
     final start = _native.lookupFunction<Int32 Function(), int Function()>(
       'HMProbe',
     );
@@ -85,9 +87,7 @@ class HarmonyVpn {
       }
       await Future.wait(
         List.generate(8, (i) async {
-          final result = await probe.invoke(
-            CoreMethodCall(id: '$i', method: CoreMethod.coreInitialized),
-          );
+          final result = await probe.check('$i');
           final response = jsonDecode(utf8.decode(result)) as Map;
           if (response['id'] != '$i' || response['result'] is! bool) {
             throw StateError('VPN IPC response mismatch');
@@ -101,7 +101,8 @@ class HarmonyVpn {
     }
   }
 
-  HarmonyVpn(this.onEvent, this.onStopped, {this.reconnect});
+  HarmonyVpn(this.onEvent, this.onStopped, {this.reconnect, this.onReconnect});
+  final void Function()? onReconnect;
 
   final void Function(Uint8List) onEvent;
   final void Function() onStopped;
@@ -265,6 +266,7 @@ class HarmonyVpn {
       if (_recovery != attempt) return;
       if (_socket != null) {
         _recovery = null;
+        onReconnect?.call();
         attempt.complete(true);
         return;
       }
@@ -292,11 +294,10 @@ class HarmonyVpn {
   }
 
   Future<void> _checkConnection(HarmonyVpnStream socket) async {
-    // CoreLib allocates positive request IDs. Reserve zero for the resume check.
-    const ping = CoreMethodCall(id: '0', method: CoreMethod.coreInitialized);
-    if (_pending.containsKey(ping.id)) return;
+    const ping = '0';
+    if (_pending.containsKey(ping)) return;
     try {
-      await invoke(ping, timeout: const Duration(seconds: 3));
+      await check(ping, timeout: const Duration(seconds: 3));
     } catch (_) {
       if (!_visible || _socket?.bytes != socket.bytes) return;
       _lost(socket);
@@ -311,8 +312,19 @@ class HarmonyVpn {
     _pending.clear();
   }
 
-  Future<Uint8List> invoke(
-    CoreMethodCall call, {
+  bool sendFrame(Uint8List bytes) {
+    final socket = _socket;
+    if (socket == null) return false;
+    try {
+      socket.write('${utf8.decode(bytes)}\n');
+      return true;
+    } on StateError {
+      return false;
+    }
+  }
+
+  Future<Uint8List> check(
+    String id, {
     Duration timeout = const Duration(minutes: 10),
   }) async {
     final recovery = _recovery;
@@ -321,7 +333,7 @@ class HarmonyVpn {
     }
     final socket = _socket;
     if (socket == null) throw StateError('VPN connection lost');
-    return _request(socket, call.id!, jsonEncode(call), timeout);
+    return _request(socket, id, 'ping $id', timeout);
   }
 
   Future<bool> reloadCatalog() async {
@@ -407,7 +419,13 @@ class HarmonyVpn {
             .add(const Duration(minutes: 3))
             .millisecondsSinceEpoch,
         'vpn': effectiveOptions(options).copyWith(routeAddress: routes),
-        'setup': state.setupParams!,
+        'setup': {
+          ...state.setupParams.toJson(),
+          if (state.setupParams.base case final base?) ...{
+            'profile': {'path': base.path},
+            'overlay': base.overlay,
+          },
+        },
       }),
     );
     try {
