@@ -131,9 +131,14 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
     final option = await _pickRestoreOption();
     if (option == null || !mounted) return;
     final file = await picker.pickerFile();
-    final path = file?.path;
-    if (path == null || !mounted) return;
-    await _restore(option, (_) async => path);
+    if (file == null) return;
+    try {
+      final path = file.path;
+      if (path == null || !mounted) return;
+      await _restore(option, (_) async => path);
+    } finally {
+      await file.releaseImport();
+    }
   }
 
   void _handleChange(String? value, WidgetRef ref) {

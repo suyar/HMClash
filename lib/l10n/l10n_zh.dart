@@ -1338,8 +1338,217 @@ class AppLocalizationsZh extends AppLocalizations {
   String get geoSourceCustomHint => '点按下方数据库，分别设置下载地址';
 
   @override
-  String get harmonyVpnLimits =>
-      '此鸿蒙版本通过 VPN 路由流量，暂不支持系统代理、排除域名和应用绕过 VPN。MTU 上限为 1500 字节。';
+  String get harmonyExcludeWifi => '排除当前 Wi-Fi';
+
+  @override
+  String get harmonyWifiUnavailable => '无法读取当前 Wi-Fi 名称。请检查连接，或手动添加 SSID。';
+
+  @override
+  String get harmonyVpnBackground => '返回桌面可让 VPN 在后台运行。从最近任务划掉应用可能断开 VPN。';
+
+  @override
+  String get harmonyNotification => '通知栏显示实时网速';
+
+  @override
+  String get harmonyNotificationDenied => '请在系统设置中允许 HMClash 发送通知，以便运行时显示网速。';
+
+  @override
+  String get harmonyStop => '停止';
+
+  @override
+  String get harmonyCatalog => '本机应用目录';
+
+  @override
+  String harmonyCatalogConfirm(int count) {
+    return '替换目录并保存 $count 个应用的名称、包名和 UID？请确认这次 HDC 导入由你发起。系统未返回包名时，目录将用于新连接的 PROCESS-NAME 匹配。应用重装后请重新生成目录。';
+  }
+
+  @override
+  String get harmonyCatalogDelete => '删除本机目录和自定义图标？新连接将停止使用此目录。已保存的代理名单不变。';
+
+  @override
+  String get harmonyIconHint => '轻点应用图标可自定义或重置。';
+
+  @override
+  String get harmonyPickIcon => '选择不超过 512 KB、边长不超过 4096 像素的本地图片。';
+
+  @override
+  String get harmonyResetIcon => '恢复默认图标？';
+
+  @override
+  String get harmonyAppProxy => '分应用代理';
+
+  @override
+  String get harmonyDetectedApps => '选择应用';
+
+  @override
+  String get harmonyCommonApps => '鸿蒙常用应用';
+
+  @override
+  String get harmonyBatch => '批量粘贴';
+
+  @override
+  String get harmonyBatchHint => '输入名称或包名，用换行或逗号分隔';
+
+  @override
+  String harmonyBatchUnknown(String value) {
+    return '无法唯一匹配「$value」，请改用完整包名';
+  }
+
+  @override
+  String get harmonySelectedOnly => '仅看已选';
+
+  @override
+  String get harmonyCategory => '应用分类';
+
+  @override
+  String get harmonySocial => '社交通讯';
+
+  @override
+  String get harmonyBrowser => '浏览与资讯';
+
+  @override
+  String get harmonyMedia => '影音阅读';
+
+  @override
+  String get harmonyTravel => '地图出行';
+
+  @override
+  String get harmonyShopping => '购物生活';
+
+  @override
+  String get harmonyFinance => '金融支付';
+
+  @override
+  String get harmonyWork => '办公与存储';
+
+  @override
+  String get harmonyGames => '游戏';
+
+  @override
+  String get harmonyTools => '工具与健康';
+
+  @override
+  String get harmonySystemNow => '系统选择 · 选择时已安装';
+
+  @override
+  String get harmonySystemSaved => '系统选择记录 · 安装状态未知';
+
+  @override
+  String get harmonyHdc => 'HDC 目录 · 导入时已安装';
+
+  @override
+  String get harmonySyncFailed => 'HDC 同步失败，原目录未变';
+
+  @override
+  String harmonySyncResult(int added, int changed, int removed, int invalid) {
+    return 'HDC 同步完成，新增 $added，变更 $changed，移除 $removed，停用映射 $invalid';
+  }
+
+  @override
+  String get harmonyUidConflict => 'HDC · UID 冲突，映射已停用，请重新同步';
+
+  @override
+  String get harmonyUidExpired => 'HDC · UID 未核实或已过期，请重新同步';
+
+  @override
+  String get harmonyObserved => '连接记录 · 安装状态未知';
+
+  @override
+  String get harmonyBuiltin => '内置目录 · 安装状态未知';
+
+  @override
+  String get harmonyImported => '文件导入 · 安装状态未知';
+
+  @override
+  String get harmonyPasted => '批量粘贴 · 安装状态未知';
+
+  @override
+  String get harmonySaved => '已保存 · 安装状态未知';
+
+  @override
+  String get harmonyCommonHint => '未核实安装状态。可搜名称、拼音或包名。';
+
+  @override
+  String get harmonyDirectoryUpdate => '更新应用目录';
+
+  @override
+  String harmonyDirectoryVersion(int version, int count) {
+    return '目录 v$version · $count 个应用';
+  }
+
+  @override
+  String get harmonyDirectoryCurrent => '应用目录已是最新版本';
+
+  @override
+  String get harmonyDirectoryDone => '应用目录已更新';
+
+  @override
+  String get harmonyDirectoryFailed => '更新失败，继续使用当前目录';
+
+  @override
+  String get harmonyDirectoryOnline => '在线目录 · 安装状态未知';
+
+  @override
+  String get harmonySystemPicker => '从系统选择应用';
+
+  @override
+  String get harmonySystemPickerHint => '每次最多选 50 个。确认后加入当前名单，点保存生效。';
+
+  @override
+  String get harmonyPickerFailed => '无法打开系统选择器，请通过文件或 HDC 导入。';
+
+  @override
+  String get harmonyLabelsFailed => '应用名称未能保存，仍可按包名分流。';
+
+  @override
+  String harmonyHiddenApps(int count) {
+    return '系统未返回 $count 个 UID 对应的包名。可从文件导入或手动填写包名。';
+  }
+
+  @override
+  String get harmonyImportHint =>
+      '接收 3 分钟内由 HDC 发送的本机目录，或选择每行一个包名的 UTF-8 文件（最大 512 KB）。';
+
+  @override
+  String get harmonyDetectedHint =>
+      'API 23 起可按连接 UID 识别应用。若系统不提供包名，可导入本机目录。开启“始终查找进程”后使用目标应用，再刷新列表。';
+
+  @override
+  String harmonyApplicationLimit(int count) {
+    return '当前模式可选择 1 至 $count 个应用。';
+  }
+
+  @override
+  String get harmonyBundleNames => '应用包名';
+
+  @override
+  String get harmonyBundleHint =>
+      '请输入鸿蒙应用包名，例如 com.example.app。列表为空时，访问控制会自动关闭。';
+
+  @override
+  String get harmonyProxyHint => '查看默认 HTTP 代理状态和 WLAN 设置';
+
+  @override
+  String get harmonyProxyGuide =>
+      '如需手动配置，请在当前 WLAN 的代理设置中填写上方地址和端口，按需设置排除域名。请保持 HMClash 运行，停用前先撤销手动代理。';
+
+  @override
+  String get harmonyCaSettings => 'CA 证书管理';
+
+  @override
+  String get harmonyCaHint => '在系统中查看、安装或移除证书。当前内核不支持 MITM。';
+
+  @override
+  String get harmonySettingsFailed => '无法打开系统页面，请前往系统设置。';
+
+  @override
+  String harmonyRouteError(int count) {
+    return 'VPN 路由有误。请检查地址族、CIDR 和路由数量（最多 $count 条）。';
+  }
+
+  @override
+  String get harmonyVpnLimits => 'VPN 不会修改系统代理，也不支持应用自行绕过。MTU 上限为 1500 字节。';
 
   @override
   String get bypassLocalWindowsOnly => '仅 Windows：不带点的内网主机名';

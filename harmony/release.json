@@ -1,6 +1,7 @@
 {
   "upstream": "concord-net/FlClash",
   "tag": "v0.9.5",
+  "releaseTag": "hmclash/v0.9.5+3",
   "versionCode": 2026110402,
   "goVersion": "go1.27.2",
   "published": "2026-11-26T08:31:49Z",

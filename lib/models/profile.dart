@@ -202,15 +202,26 @@ extension ProfileExtension on Profile {
     Uint8List bytes, {
     required ValidateConfig validate,
   }) async {
-    final path = await appPath.tempFilePath;
-    final tempFile = File(path);
-    await tempFile.safeWriteAsBytes(bytes);
-    if (await validate(path, ageSecretKey) case final issue?) {
-      throw MessageException(issue);
+    final target = await _getFile(false);
+    final tempFile = File(
+      system.isHarmony
+          ? '${target.path}.$uniqueId.tmp'
+          : await appPath.tempFilePath,
+    );
+    try {
+      await tempFile.safeWriteAsBytes(bytes);
+      if (await validate(tempFile.path, ageSecretKey) case final issue?) {
+        throw MessageException(issue);
+      }
+      if (system.isHarmony) {
+        await tempFile.rename(target.path);
+      } else {
+        await target.parent.create(recursive: true);
+        await tempFile.copy(target.path);
+      }
+      return copyWith(lastUpdateDate: DateTime.now());
+    } finally {
+      await tempFile.safeDelete();
     }
-    final mFile = await file;
-    await tempFile.copy(mFile.path);
-    await tempFile.safeDelete();
-    return copyWith(lastUpdateDate: DateTime.now());
   }
 }

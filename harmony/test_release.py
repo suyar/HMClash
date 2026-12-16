@@ -2,11 +2,19 @@ import json
 import unittest
 
 from release import LOCK, ROOT, review_queue
-from stage import branded_locale
+from stage import APP_PICKER_PERMISSION, branded_locale, entry_manifest
 from traffic import verify_trial
 
 
 class ReviewTest(unittest.TestCase):
+    def test_picker_permission_is_opt_in(self):
+        source = (ROOT / 'ohos/entry/src/main/module.json5').read_bytes()
+        enabled = json.loads(entry_manifest(source, True))
+        permissions = enabled['module']['requestPermissions']
+        self.assertEqual(permissions.pop(), {'name': APP_PICKER_PERMISSION})
+        self.assertEqual(enabled, json.loads(source))
+        self.assertEqual(entry_manifest(source, False), source)
+
     def test_harmony_identity(self):
         app_scope = ROOT / 'ohos/AppScope'
         entry = ROOT / 'ohos/entry/src/main'
@@ -25,6 +33,25 @@ class ReviewTest(unittest.TestCase):
             branded = json.loads(branded_locale(source))
             self.assertEqual(branded['geoSourceFollow'], original['geoSourceFollow'])
             self.assertNotIn('FlClash', branded['disclaimerDesc'])
+
+    def test_shortcuts_target_this_release(self):
+        entry = ROOT / 'ohos/entry/src/main'
+        module = json.loads((entry / 'module.json5').read_text(encoding='utf8'))['module']
+        ability = module['abilities'][0]
+        self.assertIn({'name': 'ohos.ability.shortcuts', 'resource': '$profile:shortcuts'}, ability['metadata'])
+        resources = entry / 'resources'
+        paths = json.loads((resources / 'base/profile/shortcuts.json').read_text(encoding='utf8'))
+        self.assertEqual([item['shortcutId'] for item in paths['shortcuts']], ['start', 'stop', 'toggle'])
+        for item in paths['shortcuts']:
+            self.assertEqual(item['wants'], [{
+                'bundleName': LOCK['bundle'], 'abilityName': ability['name'],
+                'parameters': {'hmControl': item['shortcutId']},
+            }])
+            icon = item['icon'].removeprefix('$media:')
+            self.assertTrue((resources / f'base/media/{icon}.svg').is_file())
+            for source in resources.glob('*/element/string.json'):
+                strings = json.loads(source.read_text(encoding='utf8'))['string']
+                self.assertIn(item['label'], {'$string:' + row['name'] for row in strings})
 
     def test_geo_files_match_flutter_and_core_defaults(self):
         base = 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/'

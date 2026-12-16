@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:fl_clash/common/boot_record.dart';
+import 'package:fl_clash/common/function.dart';
 import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/system.dart';
@@ -8,6 +9,11 @@ import 'package:fl_clash/enum/enum.dart';
 
 class BootGuard {
   final bool _supported;
+  final bool _harmony;
+  final _writes = SerialTaskScheduler();
+  bool _vpnActive = false;
+  bool _resumeVpn = false;
+
   final Future<BootRecord?> Function() _readRecord;
   final Future<void> Function(BootRecord record) _writeRecord;
   final Future<AppExitInfo?> Function() _readExitInfo;
@@ -17,11 +23,14 @@ class BootGuard {
 
   BootGuard({
     bool? supported,
+    bool? harmony,
     Future<BootRecord?> Function()? readRecord,
     Future<void> Function(BootRecord record)? writeRecord,
     Future<AppExitInfo?> Function()? readExitInfo,
     int Function()? now,
-  }) : _supported = supported ?? system.isAndroid,
+  }) : _supported =
+           supported ?? (system.isAndroid || (harmony ?? system.isHarmony)),
+       _harmony = harmony ?? system.isHarmony,
        _readRecord = readRecord ?? preferences.getBootRecord,
        _writeRecord = writeRecord ?? preferences.saveBootRecord,
        _readExitInfo = readExitInfo ?? system.lastExitInfo,
@@ -31,13 +40,38 @@ class BootGuard {
 
   BootDecision get decision => _decision;
 
+  bool takeVpnResume() {
+    final resume = _resumeVpn;
+    _resumeVpn = false;
+    return resume;
+  }
+
   Future<BootDecision> evaluate({required int? profileId}) async {
     if (!_supported) {
       return _decision;
     }
     final record = await _readRecord();
     final exitInfo = await _readExitInfo();
-    final decision = resolveBootDecision(record: record, exitInfo: exitInfo);
+    final now = _now();
+    final validExit =
+        record != null &&
+        exitInfo != null &&
+        exitInfo.timestamp > record.handledExitAt &&
+        exitInfo.timestamp >= record.startedAt &&
+        exitInfo.timestamp <= now;
+    final interrupted =
+        validExit && (exitInfo.reason.isCrash || exitInfo.recoveryLaunch);
+    _resumeVpn =
+        _harmony &&
+        validExit &&
+        record.stage == BootStage.running &&
+        record.vpnActive &&
+        record.profileId == profileId &&
+        (interrupted ||
+            exitInfo.reason == AppExitReason.excessiveResourceUsage);
+    final decision = _harmony && !interrupted
+        ? const BootDecision()
+        : resolveBootDecision(record: record, exitInfo: exitInfo);
     if (decision.isDegraded) {
       commonPrint.log(
         'Previous launch did not finish: $decision',
@@ -50,13 +84,13 @@ class BootGuard {
         profileId: decision.recovery == BootRecovery.clearProfile
             ? null
             : profileId,
-        startedAt: _now(),
+        startedAt: now,
         failureCount: decision.failureCount,
         lastFailedProfileId:
             decision.failedProfileId ?? record?.lastFailedProfileId,
         handledExitAt: max(
           record?.handledExitAt ?? 0,
-          exitInfo?.timestamp ?? 0,
+          _harmony && !validExit ? 0 : exitInfo?.timestamp ?? 0,
         ),
       ),
     );
@@ -64,7 +98,24 @@ class BootGuard {
     return decision;
   }
 
-  Future<void> markRunning() async {
+  Future<void> setVpnActive(bool active) async {
+    if (!_supported || !_harmony || _vpnActive == active) return;
+    _vpnActive = active;
+    try {
+      await _writes.run(() async {
+        final record = await _readRecord();
+        if (record?.stage != BootStage.running) return;
+        await _writeRunning(record!);
+      });
+    } catch (_) {
+      commonPrint.log(
+        'VPN recovery state unavailable',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
+  Future<void> markRunning() => _writes.run(() async {
     if (!_supported) {
       return;
     }
@@ -72,9 +123,14 @@ class BootGuard {
     if (record == null) {
       return;
     }
+    await _writeRunning(record);
+  });
+
+  Future<void> _writeRunning(BootRecord record) async {
     await _writeRecord(
       BootRecord(
         stage: BootStage.running,
+        vpnActive: _vpnActive,
         profileId: record.profileId,
         startedAt: record.startedAt,
         failureCount: _decision.isDegraded ? record.failureCount : 0,
@@ -84,7 +140,7 @@ class BootGuard {
     );
   }
 
-  Future<void> markClosed() async {
+  Future<void> markClosed() => _writes.run(() async {
     if (!_supported) {
       return;
     }
@@ -100,7 +156,7 @@ class BootGuard {
         handledExitAt: record.handledExitAt,
       ),
     );
-  }
+  });
 }
 
 final bootGuard = BootGuard();

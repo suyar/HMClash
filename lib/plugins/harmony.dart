@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
+import 'package:fl_clash/common/boot_record.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rust_api/rust_api.dart' show NetworkState;
@@ -12,8 +13,29 @@ import 'package:rust_api/rust_api.dart' show NetworkState;
 String harmonyDnsServers(Iterable<String> values) {
   final servers = <String>{};
   for (final value in values) {
-    final address = InternetAddress.tryParse(value);
-    if (address == null || address.isMulticast || address.isLoopback) continue;
+    var address = InternetAddress.tryParse(value);
+    if (address == null || value.contains('%')) continue;
+    final bytes = address.rawAddress;
+    if (bytes.length == 16 &&
+        bytes.take(10).every((octet) => octet == 0) &&
+        bytes[10] == 255 &&
+        bytes[11] == 255) {
+      address = InternetAddress.fromRawAddress(bytes.sublist(12));
+    }
+    if (address.isMulticast ||
+        address.isLoopback ||
+        address.isLinkLocal ||
+        const {
+          '::',
+          '0.0.0.0',
+          '255.255.255.255',
+          '198.18.0.1',
+          '198.18.0.2',
+          'fdfe:dcba:9876::1',
+          'fdfe:dcba:9876::2',
+        }.contains(address.address)) {
+      continue;
+    }
     servers.add(
       address.type == InternetAddressType.IPv6
           ? '[${address.address}]:53'
@@ -23,11 +45,40 @@ String harmonyDnsServers(Iterable<String> values) {
   return servers.join(',');
 }
 
+AppExitInfo? harmonyExitInfo(List<Object?>? values) {
+  if (values case [final int code, final raw, ...]) {
+    final stamp = int.tryParse('$raw');
+    if (stamp == null || stamp <= 0) return null;
+    final reason = switch (code) {
+      1 || 5 => AppExitReason.anr,
+      2 => AppExitReason.exitSelf,
+      3 => AppExitReason.crashNative,
+      4 => AppExitReason.crash,
+      6 || 7 => AppExitReason.excessiveResourceUsage,
+      8 => AppExitReason.packageUpdated,
+      9 => AppExitReason.userRequested,
+      10 => AppExitReason.signaled,
+      _ => AppExitReason.unknown,
+    };
+    final ms = switch (stamp) {
+      < 100000000000 => stamp * 1000,
+      >= 100000000000000000 => stamp ~/ 1000000,
+      >= 100000000000000 => stamp ~/ 1000,
+      _ => stamp,
+    };
+    return AppExitInfo(
+      reason: reason,
+      timestamp: ms,
+      recovered: values.length == 3 && values.last == true,
+    );
+  }
+  return null;
+}
+
 class HarmonyHost {
   static const appName = 'HMClash';
   static const bundle = 'com.follow.hmclash';
   static const loopbackTest = bool.fromEnvironment('HARMONY_LOOPBACK_TEST');
-  static String physicalDns = '';
 
   static Future<void> verifyTraffic(int port) async {
     const limit = Duration(seconds: 6);
@@ -137,6 +188,37 @@ class HarmonyHost {
 
   static const channel = MethodChannel('flclash/harmony');
 
+  static Future<bool?> httpProxyEnabled() async {
+    try {
+      return await channel
+          .invokeMethod<bool>('httpProxyEnabled')
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> openNetworkSettings({required bool certificates}) async {
+    try {
+      return await channel.invokeMethod<bool>(
+            certificates ? 'openCaSettings' : 'openWlanSettings',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<AppExitInfo?> lastExit() async {
+    try {
+      return harmonyExitInfo(
+        await channel.invokeListMethod<Object?>('lastExit'),
+      );
+    } on PlatformException {
+      return null;
+    }
+  }
+
   static Stream<NetworkState> networkChanges() {
     late final StreamController<NetworkState> controller;
     final core = HarmonyCore();
@@ -147,8 +229,7 @@ class HarmonyHost {
           final data = call.arguments as Map;
           final dns = (data['dns'] as List).cast<String>();
           if (data['vpn'] != true) {
-            physicalDns = harmonyDnsServers(dns);
-            core.updateDns(physicalDns);
+            core.updateDns(harmonyDnsServers(dns));
           }
           controller.add(
             NetworkState(wifi: data['wifi'] == true, vpn: data['vpn'] == true),

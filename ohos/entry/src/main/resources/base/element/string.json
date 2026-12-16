@@ -1,5 +1,8 @@
 {
   "string": [
+    { "name": "shortcut_start", "value": "Start" },
+    { "name": "shortcut_stop", "value": "Stop" },
+    { "name": "shortcut_toggle", "value": "Toggle" },
     {
       "name": "module_desc",
       "value": "HMClash"

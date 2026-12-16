@@ -332,6 +332,9 @@ void main() {
       (Size(1440, 900), SupportPlatform.MacOS),
       (Size(1000, 1000), SupportPlatform.MacOS),
       (Size(412, 915), SupportPlatform.Android),
+      (Size(346, 801), SupportPlatform.HarmonyOS),
+      (Size(801, 346), SupportPlatform.HarmonyOS),
+      (Size(720, 760), SupportPlatform.HarmonyOS),
     ]) {
       for (final textScale in const [1.2, 1.4]) {
         await pumpDashboard(
@@ -341,7 +344,7 @@ void main() {
           textScale: textScale,
         );
         expect(clipped(), isEmpty, reason: '$size x$textScale');
-        expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull, reason: '$size x$textScale');
       }
     }
 
@@ -448,6 +451,32 @@ void main() {
 
     await teardown(tester);
   });
+
+  testWidgets(
+    'a large Harmony status header can use the space above the toggle',
+    (tester) async {
+      await pumpDashboard(
+        tester,
+        const Size(346, 801),
+        platform: SupportPlatform.HarmonyOS,
+        textScale: 1.4,
+      );
+      final card = find.byType(CurrentOutboundCard);
+      final heading = tester.getRect(
+        find.descendant(of: card, matching: find.byType(DashboardCardHeader)),
+      );
+      final button = tester.getRect(
+        find.descendant(
+          of: card,
+          matching: find.byTooltip(currentAppLocalizations.start),
+        ),
+      );
+      expect(heading.right, closeTo(button.right, 0.01));
+      expect(heading.bottom, lessThan(button.top));
+      expect(button.center.dy, closeTo(tester.getCenter(card).dy, 0.01));
+      await teardown(tester);
+    },
+  );
 
   testWidgets('a tablet or a landscape phone gets the same grid, the VPN '
       'switch in place of the takeover', (tester) async {

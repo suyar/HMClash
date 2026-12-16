@@ -10,6 +10,7 @@ import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_release.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:path/path.dart';
@@ -55,7 +56,8 @@ Future<String> get macosInstallFailurePath async {
   return join(await appPath.updateDirPath, 'install-failed');
 }
 
-SelfUpdateAsset? get selfUpdateAsset => resolveSelfUpdateAsset();
+SelfUpdateAsset? get selfUpdateAsset =>
+    system.isHarmony ? null : resolveSelfUpdateAsset();
 
 @visibleForTesting
 Future<bool> Function(Uri uri) launchReleasePage = system.isHarmony
@@ -94,9 +96,8 @@ String installedVersionName(
 ).replaceFirst(RegExp('^v'), '');
 
 Future<bool> openReleasePage(String tag) {
-  return launchReleasePage(
-    Uri.https('github.com', '/$repository/releases/tag/$tag'),
-  );
+  final repo = system.isHarmony ? harmonyRepository : repository;
+  return launchReleasePage(Uri.https('github.com', '/$repo/releases/tag/$tag'));
 }
 
 Uri releaseAssetUri(String tag, String name) {

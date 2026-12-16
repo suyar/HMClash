@@ -1,4 +1,69 @@
 {
+  "lib/manager/theme_manager.dart": {
+    "sha256": "ffd8bc7afb71e18377989745f8d3e9d1a567e69f1c464047eac7bb6242d550d3",
+    "summary": "核对主题缓存、窗口尺寸更新、系统栏和边距处理。真机观察到深色与浅色下系统图标对比度正常，保留鸿蒙原有处理。",
+    "remaining": "未在物理折叠屏和多窗口模式下验证。"
+  },
+  "lib/common/dav_client.dart": {
+    "sha256": "a0bb29dd6c42d08ae51d06a3b27952b696ba790b9f0d6d09a768b2474621c300",
+    "summary": "复核连接检测、目录创建、备份上传下载和连接状态更新。真机通过回环服务验证带空格文件名和 ZIP 往返。",
+    "remaining": "真实外部服务与大文件内存占用待测。"
+  },
+  "lib/common/webdav.dart": {
+    "sha256": "f8a0f91b490739860b4f9c710d9019ca5c62320b6a690aa51d16a19aa2169c98",
+    "summary": "复核路径编码、认证、重定向和分段响应。真机验证 Basic 请求及不完整 206 响应拒绝，原下载文件保持不变。",
+    "remaining": "外部 TLS 和 Digest 认证未在真机连接实际服务。"
+  },
+  "lib/common/picker.dart": {
+    "sha256": "c4f52a1e951534a2d7d7bd5bfe85142fc16eec1b1046599f758ea1e7a19a3ec8",
+    "summary": "复核配置、脚本、资源和备份的文件选择与保存。鸿蒙仅清理本次导入的临时副本，导出备份和日志时通过路径交给系统选择器。",
+    "remaining": "已验证鸿蒙本机下载目录的保存、选择与两次取消。尚未使用云盘提供方、相册或摄像头。"
+  },
+  "lib/models/profile.dart": {
+    "sha256": "40c9a36318dd4d73e3acbae32fc7dab800a153cf3f43b7e0b78547011c3312e6",
+    "summary": "复核订阅头解析、解压、校验和文件写入。鸿蒙先校验同目录新文件，再原子替换。真机已覆盖首次导入、gzip 更新和无效更新。",
+    "remaining": "使用设备本地 HTTP 合成响应，未使用个人订阅测试远端服务。"
+  },
+  "lib/common/backup.dart": {
+    "sha256": "17e05346fc409ae41dd2f087d9f3756a1ff958f771efcee1933d0c1454541ab9",
+    "summary": "复核归档条目、路径限制、旧配置迁移、数据库版本判断和异步恢复。真机用独立数据库验证 ZIP 往返、截断归档与高版本拒绝。",
+    "remaining": "升级基线后复验跨版本正向迁移。"
+  },
+  "lib/views/config/network.dart": {
+    "sha256": "686f1d506945d35abd42d74fce7564265b0210912965c493f31a96727166de7f",
+    "summary": "复核移动端 VPN 选项及重启提示。鸿蒙使用系统默认 HTTP 代理状态、WLAN 设置和系统 CA 管理入口，保留双栈及 DNS 劫持选项。",
+    "remaining": "普通应用没有系统全局代理写入或允许应用自行绕过 VPN 的接口。"
+  },
+  "core/Clash.Meta/listener/sing_tun/dns.go": {
+    "sha256": "0ed44fb9fc32ded9274f980270410b43d2b0a0145978ab170dd119da4f8c9984",
+    "summary": "核对 TUN 监听器对 TCP 与 UDP 的 DNS 目标匹配。未指定地址时任一地址族的 53 端口均被接管，指定虚拟地址时仅精确命中。",
+    "remaining": "真机测试覆盖 UDP，TCP 和纯 IPv6 接入网仍需单独验证。"
+  },
+  "lib/features/connection/tracker_app_well.dart": {
+    "sha256": "2d589aac510ee3136b8dd3e12f992cf0f91fc7756d2dc7cdc33a41b653459ab1",
+    "summary": "连接图标按进程标识绘制并叠加活动状态。鸿蒙复用本机应用目录和选择页图标，进程未知时保留原有回退。",
+    "remaining": "普通签名无法自动获取任意第三方应用的原始图标。"
+  },
+  "lib/manager/android_manager.dart": {
+    "sha256": "cdcce3c7db68b4d8bfda54a79c9afc813601e724731b38e6ac6e1d72d817a788",
+    "summary": "上游监听服务事件和应用变更并按需刷新包名。鸿蒙异步加载本机目录，按界面可见性同步 VPN 服务。",
+    "remaining": "系统不能通知普通应用完整的安装变更，重装应用后需主动刷新目录。"
+  },
+  "lib/plugins/app_icon.dart": {
+    "sha256": "ba3ba6fd8b774b44cc427730c2b7d759aba7bcfe11324ae355ac7d8ba272dafe",
+    "summary": "上游缓存应用图标与缺省图标并合并并发请求。鸿蒙分支按包名从本机目录读取缩略图，缺失时显示首字。",
+    "remaining": "第三方图标需用户自行选择。"
+  },
+  "lib/manager/tile_manager.dart": {
+    "sha256": "a5715791daff07266461f3926cd44525b6c406eb99bcfc436d366816c45bb4cd",
+    "summary": "上游监听移动端启动事件，已连接时忽略重复启动。鸿蒙在初始化后接收桌面和通知操作，复用仪表盘启停路径。",
+    "remaining": "系统控制中心自定义开关缺少公开注册入口，长时冻结后需复测通知刷新。"
+  },
+  "android/app/src/main/kotlin/com/follow/clash/QuickActionActivity.kt": {
+    "sha256": "992c52bd4cba51619ab26250ebfd202e5fe8d922ab9ec3357f0377fa39e30cec",
+    "summary": "初次创建与新 Intent 均分派启动、停止和切换。鸿蒙用桌面 shortcuts 资源和 EntryAbility 的两个生命周期入口，冷启动时暂存指令。",
+    "remaining": "测试其他系统桌面版本是否提供快捷方式标记，无法确认来源时忽略指令。"
+  },
   "lib/views/navigation.dart": {
     "sha256": "8396c86c91f1dbe244b8776cdfab0dc9b4eb7ee2bd99d1197abb096b1a3b8157",
     "summary": "7 个导航入口，代理取决于分组，捕获时请求进入移动导航，日志取决于 openLogs。真机已访问七个入口。",

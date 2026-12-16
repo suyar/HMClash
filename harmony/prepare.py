@@ -68,8 +68,20 @@ def prepare_dns():
         'if os.Getenv("HM_VPN_CORE") == "1" { return P.Join(p.homeDir, "vpn-cache.db") }\n\t' + origin),
         encoding='utf8')
     (BUILD / 'go-overlay.json').write_text(json.dumps({
-        'Replace': {str(dns / 'system_common.go'): str(dest), str(path): str(isolated), **runtime_overlay()}
+        'Replace': {str(dns / 'system_common.go'): str(dest), str(path): str(isolated),
+                    **process_overlay(BUILD), **runtime_overlay()}
     }), encoding='utf8')
+
+
+def process_overlay(output):
+    tunnel = ROOT / 'core/Clash.Meta/tunnel/tunnel.go'
+    code = tunnel.read_text(encoding='utf8')
+    if code.count('if !features.Android {') != 1:
+        raise ValueError('Review upstream process resolver')
+    resolver = output / 'tunnel.go'
+    resolver.write_text(code.replace('if !features.Android {',
+        'if !features.Android && process.DefaultPackageNameResolver == nil {'), encoding='utf8')
+    return {str(tunnel): str(resolver)}
 
 
 def prepare_ui(dest=BUILD / 'prism_ui'):

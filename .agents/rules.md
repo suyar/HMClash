@@ -292,11 +292,10 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
   runtime, or a process the system reclaimed in the background, is not one. `ApplicationExitInfo` can only veto a
   failure (user stop, low memory, signal, package change), never create one, and its timestamp is consumed through
   `handledExitAt` so the same exit cannot be counted twice.
-- `BootGuard` is an Android-only mechanism and gates itself: on every other platform `evaluate`, `markRunning` and
-  `markClosed` return without touching preferences. The desktop has no `ApplicationExitInfo` equivalent to attribute an
-  exit, so a bare sentinel there would read a window closed on the disclaimer dialog, or a session ended by shutdown,
-  as a failed launch. Keep the platform check inside the guard; callers in `bootstrap.dart` and `SystemAction` stay
-  unconditional.
+- `BootGuard` gates itself on Android and HarmonyOS. Desktop calls return without touching preferences. Keep the
+  platform check inside the guard and the callers in `bootstrap.dart` and `SystemAction` unconditional. On HarmonyOS
+  only a matching system fault during startup counts toward the failure threshold. A previously running VPN can be
+  recovered once for the same profile after an attributed interruption. Respect user stops and on-demand suspension.
 - Recovery is graded: the first failed launch only skips `initStatus`, and `currentProfileId` is cleared only from
   `crashRecoveryClearThreshold` consecutive failures on. Do not let a single interrupted launch write to the config.
 - Desktop process ownership belongs to `DesktopCoreLifecycle`; do not start/kill `FlClashCore` from providers, widgets,
@@ -339,9 +338,8 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
   icon natively until it lands, so `Tray` still treats it as visible and `hide` reaches native to delete an add that
   may have landed. A test replaces the native side with `Tray.instance.resetForTesting(host)`, as
   `test/helpers/fake_tray_host.dart` does.
-- Reading the Wi-Fi SSID is opt-in work, not ambient state. `ConnectivityManager` reads it only while `excludeSSIDs` is
-  non-empty, because that list is its only consumer through `suspendProvider`, and the read costs a blocking platform
-  call plus a location permission on Android and macOS. A second consumer must widen that gate, not drop it.
+- Reading the Wi-Fi SSID is opt-in work. `ConnectivityManager` reads it only while `excludeSSIDs` is non-empty.
+  HarmonyOS also reads it once when the user explicitly adds the current network. Keep network names out of logs.
 - On Android the SSID permission is only `granted` once `ACCESS_BACKGROUND_LOCATION` is held too (Q+). Fine
   location alone reads the SSID in the foreground but returns `UNKNOWN_SSID` once the app is backgrounded, which is
   where on-demand spends most of its time. `getSsid` itself only needs fine location, so the split stays inside

@@ -8,14 +8,14 @@ An open-source proxy client for HarmonyOS, built on [FlClash](https://github.com
 
 **English** · [简体中文](README_zh_CN.md)
 
-[Build from source](#build-from-source) · [Device tests](harmony/VALIDATION.md) · [Porting plan](harmony/PLAN.md) · [GPL-3.0](LICENSE)
+[Build from source](#build-from-source) · [Compatibility](harmony/COMPATIBILITY.md) · [Upstream merges and releases](harmony/RELEASE.md) · [Device tests](harmony/VALIDATION.md) · [Porting plan](harmony/PLAN.md) · [GPL-3.0](LICENSE)
 
 </div>
 
 ## Project status
 
 HMClash is in development. This branch targets **ARM64 phones** and uses [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5) as its baseline.
-The [HMClash v0.9.5 VPN resume fix](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+2-resume) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. System VPN support is experimental and requires API 22 or later.
+The [HMClash v0.9.5 revision 3](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+3) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. System VPN support is experimental and requires API 22 or later.
 
 The `com.follow.hmclash` build has passed launch and core response checks on a Huawei Mate X5 running HarmonyOS 7.0 (API 26).
 See the [validation log](harmony/VALIDATION.md) for the current build’s test results and open cases.
@@ -58,10 +58,10 @@ The first build needs network access for GitHub submodules, Flutter OH on GitCod
 
 If your Git checkout already contains `harmony/build.py`, open the repository root and skip to step 2.
 
-HarmonyOS development and releases use the default branch `ohos`. The `main` branch tracks upstream FlClash. To reproduce the published build, clone the release tag below. To work on the latest HarmonyOS changes, replace `hmclash/v0.9.5+2-resume` with `ohos`. The build also needs the upstream `v0.9.5` tag and both Git submodules.
+HarmonyOS development and releases use the default branch `ohos`. The `main` branch tracks upstream FlClash. To reproduce the published build, clone the release tag below. To work on the latest HarmonyOS changes, replace `hmclash/v0.9.5+3` with `ohos`. The build also needs the upstream `v0.9.5` tag and both Git submodules.
 
 ```powershell
-git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2-resume https://github.com/suyar/HMClash.git HMClash
+git clone -c core.autocrlf=false --branch hmclash/v0.9.5+3 https://github.com/suyar/HMClash.git HMClash
 Set-Location HMClash
 ```
 
@@ -125,6 +125,20 @@ python harmony/device.py
 The script checks the signed HAP, installs or updates `com.follow.hmclash`, launches the app and checks the process, navigation and four core responses after seven seconds. Run `python harmony/device.py --launch-only` to repeat the startup checks without reinstalling.
 
 **Optional system VPN testing** requires API 22 or later. Read the [device test procedure](harmony/PLAN.md), run `python harmony/build.py --signed --vpn-test` and reinstall with `python harmony/device.py`. Manually starting the VPN can replace an active VPN and change device routing and DNS. Stop the VPN after testing and repeat steps 4 and 5 to restore safe mode.
+
+### 6. Per-app routing on HarmonyOS
+
+In **Tools**, open per-app routing and select the allowlist or blocklist. Open **Choose apps → Common HarmonyOS apps** to search the offline list by name, pinyin or bundle ID. The list does not check which apps are installed. Select individual apps, then tap the check mark to save. Enable access control and restart an active VPN to apply changes.
+
+Tap **Update app catalog** to fetch a newer version from the [catalog branch](https://github.com/suyar/HMClash/tree/app-catalog) independently of app releases. The page shows the catalog version and app count. Failed downloads or validation leave the current list intact. A damaged cache falls back to the previous valid copy or the bundled list. Your routing rules and VPN stay unchanged.
+
+Filter by **App category** or turn on **Selected only** to review your draft across categories. **Paste multiple apps** accepts names and full bundle IDs separated by commas or new lines. Submit to review the draft before saving. You can also enter a bundle ID manually, import a text file or use an [HDC catalog](harmony/PLAN.md#可选的本机应用目录).
+
+For UID mapping, connect one unlocked phone to your development computer and run `python harmony/apps.py --sync --bundles com.huawei.hmos.browser`. Replace the example with space-separated bundle IDs. The phone confirms the incremental update. Expired or conflicting UIDs are excluded from package resolution. See [HDC sync and removal](harmony/PLAN.md#可选的本机应用目录).
+
+Authorized builds also offer **Choose installed apps**. Select up to 50 apps per batch. Names are used for display and search. The VPN routes by bundle ID.
+
+The default build omits the restricted permission. Huawei limits `USE_FRAUD_APP_PICKER` to anti-fraud apps. A working debug signature does not establish approval for other uses. See [restrictions and optional build steps](harmony/PLAN.md#系统应用选择器).
 
 ## Credits and license
 

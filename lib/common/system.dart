@@ -62,6 +62,7 @@ class System {
   }
 
   Future<AppExitInfo?> lastExitInfo() async {
+    if (isHarmony) return HarmonyHost.lastExit();
     if (!isAndroid) return null;
     return app?.getLastExitInfo();
   }

@@ -1400,8 +1400,238 @@ class AppLocalizationsEs extends AppLocalizations {
       'Toca una base de datos para cambiar su URL de descarga';
 
   @override
+  String get harmonyExcludeWifi => 'Excluir la red Wi-Fi actual';
+
+  @override
+  String get harmonyWifiUnavailable =>
+      'No se puede leer el nombre de la red Wi-Fi. Comprueba la conexión o añade el SSID manualmente.';
+
+  @override
+  String get harmonyVpnBackground =>
+      'Vuelve a la pantalla de inicio para mantener la VPN activa en segundo plano. Quitar la aplicación de las tareas recientes puede desconectar la VPN.';
+
+  @override
+  String get harmonyNotification =>
+      'Mostrar la velocidad en las notificaciones';
+
+  @override
+  String get harmonyNotificationDenied =>
+      'Permite las notificaciones de HMClash en los ajustes del sistema para mostrar la velocidad mientras está en ejecución.';
+
+  @override
+  String get harmonyStop => 'Detener';
+
+  @override
+  String get harmonyCatalog => 'Catálogo local';
+
+  @override
+  String harmonyCatalogConfirm(int count) {
+    return '¿Reemplazar el catálogo con nombres, paquetes y UID de $count apps? Usa solo archivos fiables de este dispositivo. Si el sistema oculta el paquete, las conexiones nuevas usarán el catálogo para PROCESS-NAME. Actualízalo al reinstalar apps.';
+  }
+
+  @override
+  String get harmonyCatalogDelete =>
+      '¿Eliminar el catálogo y los iconos? Las nuevas conexiones dejarán de usarlo. Las listas guardadas no cambian.';
+
+  @override
+  String get harmonyIconHint => 'Toca un icono para cambiarlo o restablecerlo.';
+
+  @override
+  String get harmonyPickIcon =>
+      'Elige una imagen local de hasta 512 KB y 4096 píxeles por lado.';
+
+  @override
+  String get harmonyResetIcon => '¿Restablecer el icono?';
+
+  @override
+  String get harmonyAppProxy => 'Proxy por aplicación';
+
+  @override
+  String get harmonyDetectedApps => 'Elegir aplicaciones';
+
+  @override
+  String get harmonyCommonApps => 'Aplicaciones comunes de HarmonyOS';
+
+  @override
+  String get harmonyBatch => 'Pegar varias aplicaciones';
+
+  @override
+  String get harmonyBatchHint =>
+      'Separa los nombres o ID de paquete con comas o saltos de línea';
+
+  @override
+  String harmonyBatchUnknown(String value) {
+    return '«$value» no identifica una aplicación única. Usa el ID de paquete completo.';
+  }
+
+  @override
+  String get harmonySelectedOnly => 'Solo seleccionadas';
+
+  @override
+  String get harmonyCategory => 'Categoría';
+
+  @override
+  String get harmonySocial => 'Redes y mensajes';
+
+  @override
+  String get harmonyBrowser => 'Navegación y noticias';
+
+  @override
+  String get harmonyMedia => 'Multimedia y lectura';
+
+  @override
+  String get harmonyTravel => 'Mapas y viajes';
+
+  @override
+  String get harmonyShopping => 'Compras y servicios';
+
+  @override
+  String get harmonyFinance => 'Finanzas y pagos';
+
+  @override
+  String get harmonyWork => 'Trabajo y almacenamiento';
+
+  @override
+  String get harmonyGames => 'Juegos';
+
+  @override
+  String get harmonyTools => 'Herramientas y salud';
+
+  @override
+  String get harmonySystemNow => 'Selector del sistema · Instalada al elegirla';
+
+  @override
+  String get harmonySystemSaved =>
+      'Selección anterior · Instalación sin verificar';
+
+  @override
+  String get harmonyHdc => 'HDC · Instalada al importar';
+
+  @override
+  String get harmonySyncFailed =>
+      'Error de sincronización HDC. Se conserva el catálogo.';
+
+  @override
+  String harmonySyncResult(int added, int changed, int removed, int invalid) {
+    return 'Sincronización HDC completada. Altas $added, cambios $changed, bajas $removed, asignaciones desactivadas $invalid.';
+  }
+
+  @override
+  String get harmonyUidConflict =>
+      'HDC · Conflicto de UID. Asignación desactivada. Sincroniza de nuevo.';
+
+  @override
+  String get harmonyUidExpired =>
+      'HDC · UID sin verificar o caducado. Sincroniza de nuevo.';
+
+  @override
+  String get harmonyObserved => 'Conexiones · Instalación sin verificar';
+
+  @override
+  String get harmonyBuiltin => 'Lista integrada · Instalación sin verificar';
+
+  @override
+  String get harmonyImported => 'Archivo · Instalación sin verificar';
+
+  @override
+  String get harmonyPasted => 'Pegada · Instalación sin verificar';
+
+  @override
+  String get harmonySaved => 'Guardada · Instalación sin verificar';
+
+  @override
+  String get harmonyCommonHint =>
+      'No se comprueba la instalación. Busca por nombre, pinyin o nombre de paquete.';
+
+  @override
+  String get harmonyDirectoryUpdate => 'Actualizar catálogo de aplicaciones';
+
+  @override
+  String harmonyDirectoryVersion(int version, int count) {
+    return 'Catálogo v$version · $count aplicaciones';
+  }
+
+  @override
+  String get harmonyDirectoryCurrent => 'El catálogo ya está al día';
+
+  @override
+  String get harmonyDirectoryDone => 'Catálogo actualizado';
+
+  @override
+  String get harmonyDirectoryFailed =>
+      'Error al actualizar. Se mantiene el catálogo actual.';
+
+  @override
+  String get harmonyDirectoryOnline =>
+      'Catálogo en línea · Instalación sin verificar';
+
+  @override
+  String get harmonySystemPicker => 'Elegir aplicaciones instaladas';
+
+  @override
+  String get harmonySystemPickerHint =>
+      'Elige hasta 50 a la vez. Pulsa Guardar para aplicar la selección.';
+
+  @override
+  String get harmonyPickerFailed =>
+      'No se pudo abrir el selector del sistema. Importa un archivo o usa HDC.';
+
+  @override
+  String get harmonyLabelsFailed =>
+      'No se pudieron guardar los nombres. El enrutamiento sigue usando los identificadores de paquete.';
+
+  @override
+  String harmonyHiddenApps(int count) {
+    return 'El sistema no devolvió los nombres de $count UID. Importa los nombres o escríbelos.';
+  }
+
+  @override
+  String get harmonyImportHint =>
+      'Recibe el catálogo enviado por HDC en 3 minutos o elige un archivo UTF-8 con un paquete por línea (máx. 512 KB).';
+
+  @override
+  String get harmonyDetectedHint =>
+      'Desde la API 23 se usa el UID. Importa el catálogo si el sistema oculta los paquetes. Activa la búsqueda permanente de procesos, usa una app y actualiza.';
+
+  @override
+  String harmonyApplicationLimit(int count) {
+    return 'Elige entre 1 y $count aplicaciones para este modo.';
+  }
+
+  @override
+  String get harmonyBundleNames => 'Nombres de paquete';
+
+  @override
+  String get harmonyBundleHint =>
+      'Introduce un nombre de paquete de HarmonyOS como com.example.app. Una lista vacía desactiva el control de acceso.';
+
+  @override
+  String get harmonyProxyHint =>
+      'Ver el proxy HTTP predeterminado y los ajustes Wi-Fi';
+
+  @override
+  String get harmonyProxyGuide =>
+      'Para configurar el proxy manualmente, introduce la dirección y el puerto indicados en los ajustes de proxy de la red Wi-Fi. Añade exclusiones si es necesario. Mantén HMClash en ejecución y quita el proxy antes de detenerlo.';
+
+  @override
+  String get harmonyCaSettings => 'Certificados de CA';
+
+  @override
+  String get harmonyCaHint =>
+      'Consulta, instala o elimina certificados en el sistema. Este núcleo no admite MITM.';
+
+  @override
+  String get harmonySettingsFailed =>
+      'No se pudo abrir la página. Usa los ajustes del sistema.';
+
+  @override
+  String harmonyRouteError(int count) {
+    return 'Revisa las familias de direcciones, los CIDR y el número de rutas VPN (máximo $count).';
+  }
+
+  @override
   String get harmonyVpnLimits =>
-      'Esta versión para HarmonyOS dirige el tráfico por la VPN. El proxy del sistema y las exclusiones de dominios y aplicaciones no están disponibles. La MTU máxima es de 1500 bytes.';
+      'La VPN no puede modificar el proxy del sistema ni permitir que las apps la omitan. MTU máxima de 1500 bytes.';
 
   @override
   String get bypassLocalWindowsOnly =>

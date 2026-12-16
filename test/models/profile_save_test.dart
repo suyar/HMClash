@@ -46,6 +46,28 @@ void main() {
       expect(await savedFile.length(), 0);
     });
 
+    test('a failed update keeps the previous file and drops staging', () async {
+      final profile = Profile.normal(label: 'existing');
+      final saved = await profile.file;
+      await saved.writeAsString('rules: []');
+      for (final throws in [false, true]) {
+        late File staged;
+        await expectLater(
+          profile.saveFile(
+            Uint8List.fromList(utf8.encode('rules: [')),
+            validate: (path, _) async {
+              staged = File(path);
+              if (throws) throw StateError('validation interrupted');
+              return 'invalid';
+            },
+          ),
+          throwsA(throws ? isA<StateError>() : isA<MessageException>()),
+        );
+        expect(await staged.exists(), isFalse);
+        expect(await saved.readAsString(), 'rules: []');
+      }
+    });
+
     test('copies validated bytes and stamps the update time', () async {
       final profile = Profile.normal(label: 'p');
       final bytes = Uint8List.fromList(utf8.encode('proxies: []'));

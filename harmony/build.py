@@ -6,12 +6,13 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import urllib.request
 import zipfile
 
 from prepare import BUILD, ROOT, prepare_dns
 from release import LOCK, git, verify
-from stage import APP, stage
+from stage import APP, APP_PICKER_PERMISSION, stage
 
 SDK = BUILD / 'flutter'
 LIBS = ROOT / 'ohos/entry/libs/arm64-v8a'
@@ -61,6 +62,7 @@ def build_native(native):
         '-tags=ohos,with_gvisor,netgo', '-buildmode=c-shared',
         '-ldflags=-s -w -extldflags=-Wl,-soname,libhmcore.so',
         '-o', LIBS / 'libhmcore.so', '../harmony/native/bridge.go', '../harmony/native/vpn.go',
+        '../harmony/native/catalog.go', '../harmony/native/resolvers.go',
         cwd=ROOT / 'core', env=go_env)
     check_tls(native)
     run(clang, *flags, '-fPIC', '-shared', '-O2', '-Wl,-z,defs', '-Wl,-soname,libhmvpn.so',
@@ -106,11 +108,32 @@ def check_tls(native):
         raise RuntimeError('Unexpected TLS model. HarmonyOS dlopen rejects initial-exec TLS')
 
 
-def check_hap(path, release=False):
+def verify_picker_profile(path):
+    sdk = Path(os.environ['DEVECO_SDK_HOME']).resolve()
+    tool = sdk / 'default/openharmony/toolchains/lib/hap-sign-tool.jar'
+    java = sdk.parent / 'jbr/bin/java.exe'
+    with tempfile.TemporaryDirectory() as work:
+        for command in [
+            ['verify-app', '-inFile', str(path.resolve()), '-outCertChain', 'chain.cer',
+             '-outProfile', 'signed.p7b'],
+            ['verify-profile', '-inFile', 'signed.p7b', '-outFile', 'verified.json'],
+        ]:
+            subprocess.run([java, '-jar', tool, *command], cwd=work, capture_output=True, check=True)
+        report = json.loads((Path(work) / 'verified.json').read_text(encoding='utf8'))
+        if not report.get('verifiedPassed') or APP_PICKER_PERMISSION not in report['content'].get(
+                'acls', {}).get('allowed-acls', []):
+            raise RuntimeError('Signing Profile lacks USE_FRAUD_APP_PICKER. Rebuild without --app-picker '
+                               'or select an authorized Profile before installing.')
+
+
+def check_hap(path, release=False, app_picker=False):
     with zipfile.ZipFile(path) as z:
         app = json.loads(z.read('pack.info'))['summary']['app']
         if app['bundleName'] != LOCK['bundle']:
             raise RuntimeError('Refuse unexpected bundle name')
+        permissions = json.loads(z.read('module.json'))['module']['requestPermissions']
+        if any(p['name'] == APP_PICKER_PERMISSION for p in permissions) != app_picker:
+            raise RuntimeError('Unexpected system app picker permission in HAP')
         for layer, asset in [('foreground', 'icon'), ('background', 'hm_background')]:
             icon = (ROOT / f'ohos/AppScope/resources/base/media/{layer}.png').read_bytes()
             if z.read(f'resources/base/media/{layer}.png') != icon or \
@@ -138,6 +161,8 @@ def check_hap(path, release=False):
         bad = z.testzip()
         if bad:
             raise RuntimeError('Corrupt HAP entry ' + bad)
+    if app_picker and path.name.endswith('-signed.hap'):
+        verify_picker_profile(path)
     print(path, app, hashlib.sha256(path.read_bytes()).hexdigest())
 
 
@@ -145,13 +170,19 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--reuse-native', action='store_true')
     parser.add_argument('--signed', action='store_true')
+    parser.add_argument('--app-picker', action='store_true',
+                        help='Include the system app picker (requires USE_FRAUD_APP_PICKER in the signing Profile)')
     parser.add_argument('--ipc-test', action='store_true')
     parser.add_argument('--traffic-test', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--release', action='store_true',
                       help='Build an ARM64 AOT HAP with VPN support and no test modes')
     mode.add_argument('--geo-test', action='store_true',
-                      help='Run only the isolated Geo recovery test in a temporary directory')
+                      help='Run isolated subscription, Geo recovery and backup tests')
+    mode.add_argument('--catalog-test', action='store_true',
+                      help='Exercise catalog updates and recovery in temporary storage')
+    mode.add_argument('--document-test', action='store_true',
+                      help='Also exercise the system save and open dialogs with a synthetic ZIP')
     mode.add_argument('--vpn-test', action='store_true',
                       help='Enable the experimental VPN extension on device')
     mode.add_argument('--loopback-test', action='store_true',
@@ -166,19 +197,28 @@ if __name__ == '__main__':
         build_native(native)
     else:
         check_tls(native)
-    stage()
-    if args.geo_test:
+    stage(app_picker=args.app_picker)
+    probe = args.geo_test or args.document_test or args.catalog_test
+    if probe:
         entry = APP / 'lib/main.dart'
         if entry.samefile(ROOT / 'lib/main.dart'):
-            raise RuntimeError('Geo test requires a disposable staged entry point')
-        shutil.copyfile(ROOT / 'harmony/geo_probe.dart', entry)
-    run('flutter.bat', 'build', 'hap', '--release' if args.release else '--debug',
-        '--target-platform', 'ohos-arm64',
-        '--dart-define=HARMONY_IPC_TEST=' + str(args.ipc_test).lower(),
-        '--dart-define=HARMONY_TRAFFIC_TEST=' + str(args.traffic_test).lower(),
-        '--dart-define=HARMONY_VPN=true' if args.release or args.vpn_test else
-        '--dart-define=HARMONY_LOOPBACK_TEST=true' if args.loopback_test else '--dart-define=SAFE_MODE=true',
-        '--codesign' if args.signed else '--no-codesign', cwd=APP)
+            raise RuntimeError('Data tests require a disposable staged entry point')
+    try:
+        if probe:
+            source = 'catalog_probe.dart' if args.catalog_test else 'geo_probe.dart'
+            shutil.copyfile(ROOT / 'harmony' / source, entry)
+        run('flutter.bat', 'build', 'hap', '--release' if args.release else '--debug',
+            '--target-platform', 'ohos-arm64',
+            '--dart-define=HARMONY_RELEASE_TAG=' + LOCK['releaseTag'],
+            '--dart-define=HARMONY_DOCUMENT_TEST=' + str(args.document_test).lower(),
+            '--dart-define=HARMONY_IPC_TEST=' + str(args.ipc_test).lower(),
+            '--dart-define=HARMONY_TRAFFIC_TEST=' + str(args.traffic_test).lower(),
+            '--dart-define=HARMONY_VPN=true' if args.release or args.vpn_test else
+            '--dart-define=HARMONY_LOOPBACK_TEST=true' if args.loopback_test else '--dart-define=SAFE_MODE=true',
+            '--codesign' if args.signed else '--no-codesign', cwd=APP)
+    finally:
+        if probe:
+            shutil.copy2(ROOT / 'lib/main.dart', entry)
     output = APP / 'ohos/entry/build/default/outputs/default'
     check_hap(output / ('entry-default-signed.hap' if args.signed else 'entry-default-unsigned.hap'),
-              release=args.release)
+              release=args.release, app_picker=args.app_picker)

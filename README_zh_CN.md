@@ -8,14 +8,14 @@
 
 [English](README.md) · **简体中文**
 
-[从源码构建](#从源码构建) · [真机验证](harmony/VALIDATION.md) · [移植计划](harmony/PLAN.md) · [GPL-3.0](LICENSE)
+[从源码构建](#从源码构建) · [适配与限制](harmony/COMPATIBILITY.md) · [上游合并与发布](harmony/RELEASE.md) · [真机验证](harmony/VALIDATION.md) · [移植计划](harmony/PLAN.md) · [GPL-3.0](LICENSE)
 
 </div>
 
 ## 项目进展
 
 HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线为 [FlClash v0.9.5](https://github.com/concord-net/FlClash/releases/tag/v0.9.5)。
-[HMClash v0.9.5 锁屏恢复修复版发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+2-resume)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
+[HMClash v0.9.5 修订版 3 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+3)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
 
 `com.follow.hmclash` 已在华为 Mate X5（HarmonyOS 7.0，API 26）上通过启动和核心响应检查。
 当前版本的测试结果与待验证项见[真机验证记录](harmony/VALIDATION.md)。
@@ -58,10 +58,10 @@ HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线�
 
 已有包含 `harmony/build.py` 的 Git 工作区时，进入仓库根目录，直接执行第 2 步。
 
-鸿蒙开发和发版统一使用默认分支 `ohos`，`main` 跟踪 FlClash 上游主分支。复现已发布版本时，按下方命令克隆发布标签。开发鸿蒙版时，将命令中的 `hmclash/v0.9.5+2-resume` 换成 `ohos`。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
+鸿蒙开发和发版统一使用默认分支 `ohos`，`main` 跟踪 FlClash 上游主分支。复现已发布版本时，按下方命令克隆发布标签。开发鸿蒙版时，将命令中的 `hmclash/v0.9.5+3` 换成 `ohos`。构建时还需要上游 `v0.9.5` 标签和两个 Git 子模块。
 
 ```powershell
-git clone -c core.autocrlf=false --branch hmclash/v0.9.5+2-resume https://github.com/suyar/HMClash.git HMClash
+git clone -c core.autocrlf=false --branch hmclash/v0.9.5+3 https://github.com/suyar/HMClash.git HMClash
 Set-Location HMClash
 ```
 
@@ -125,6 +125,20 @@ python harmony/device.py
 脚本会校验签名包，安装或更新 `com.follow.hmclash`，启动应用并在 7 秒后检查进程、页面导航和四次核心响应。只复查已安装版本的启动状态时，执行 `python harmony/device.py --launch-only`。
 
 **可选的系统 VPN 测试**需要 API 22 或更高版本。先阅读[真机测试步骤](harmony/PLAN.md)，再执行 `python harmony/build.py --signed --vpn-test` 并用 `python harmony/device.py` 重新安装。手动启动 VPN 可能替换当前 VPN，改变整机路由和 DNS。测试结束后关闭 VPN，按第 4、5 步恢复安全模式。
+
+### 6. 鸿蒙分应用代理
+
+进入「工具 → 分应用代理」，选定黑名单或白名单，再打开「选择应用 → 鸿蒙常用应用」。可按名称、拼音或包名搜索。目录不检查手机是否已安装这些应用。逐项勾选后点右上角的对勾保存，再开启访问控制。运行中修改名单后需重启 VPN。
+
+点「更新应用目录」可单独从[本仓库的目录分支](https://github.com/suyar/HMClash/tree/app-catalog)下载新版。页面显示当前目录版本和应用数。下载或校验失败时保留原目录，缓存损坏时回退至上一份可用目录或内置版。更新不会修改代理名单，无需重启 VPN。详见[更新和维护说明](harmony/PLAN.md#应用目录独立更新)。
+
+在「应用分类」中缩小范围，打开「仅看已选」核对整份草稿。也可在「批量粘贴」中输入应用名称或完整包名，用逗号或换行分隔，提交后核对并保存。找不到应用时，可手动输入鸿蒙包名、导入文本文件或使用 [HDC 本机目录](harmony/PLAN.md#可选的本机应用目录)。
+
+需要 UID 映射时，在已连接一台解锁手机的开发电脑上运行 `python harmony/apps.py --sync --bundles com.huawei.hmos.browser` 即可增量同步浏览器。用实际包名替换示例，多个包名用空格分隔。脚本会等待手机回执。过期或有冲突的 UID 不参与包名推断。详见 [HDC 同步、移除与失效处理](harmony/PLAN.md#可选的本机应用目录)。
+
+具备授权的可选构建会增加「从系统选择应用」。每次最多选择 50 个，可分批添加。系统只返回你确认的应用信息。名称用于显示和搜索，VPN 按包名分流。
+
+默认包不声明受限权限。华为将 `USE_FRAUD_APP_PICKER` 限定于反诈类应用，调试签名成功不能证明其他用途已获许可。请先阅读[使用限制与可选构建步骤](harmony/PLAN.md#系统应用选择器)。
 
 ## 致谢与许可
 

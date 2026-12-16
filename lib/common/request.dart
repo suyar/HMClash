@@ -10,6 +10,7 @@ import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/harmony_release.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' show join;
@@ -33,7 +34,10 @@ class Request {
     _read = read;
   }
 
-  Request() {
+  final bool _harmony;
+  String get _repository => _harmony ? harmonyRepository : repository;
+
+  Request({bool? harmony}) : _harmony = harmony ?? system.isHarmony {
     dio = Dio(BaseOptions(headers: {'User-Agent': browserUa}));
     _clashDio = Dio();
     _clashDio.httpClientAdapter = IOHttpClientAdapter(
@@ -112,36 +116,55 @@ class Request {
   /// Null when this build is current; throws when GitHub cannot be asked.
   Future<Map<String, dynamic>?> checkForUpdate(UpdateChannel channel) async {
     final release = await newestRelease(channel);
+    if (_harmony) {
+      return harmonyUpdateAvailable(
+            release['tag_name'] as String,
+            globalState.packageInfo.version,
+          )
+          ? release
+          : null;
+    }
     final remote = ReleaseVersion.tryParse(release['tag_name'] as String);
     final installed = installedReleaseVersion(globalState.packageInfo.version);
     return remote != null && remote > installed ? release : null;
   }
 
-  Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
-    return switch (channel) {
-      UpdateChannel.stable => latestRelease(),
-      UpdateChannel.pre => newestOfAllReleases(),
-    };
+  Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) async {
+    final stable = channel == UpdateChannel.stable;
+    if (stable) {
+      final latest = await latestRelease();
+      if (!_harmony ||
+          harmonyVersion(latest['tag_name'] as String)?.isPrerelease == false) {
+        return latest;
+      }
+    }
+    return newestOfAllReleases(stable: stable);
   }
 
   /// `releases/latest` never names a prerelease, so this reads the list. The
   /// feed answers without the hourly API quota but carries no release body,
   /// and holds only GitHub's ten newest entries, so each can be probed.
-  Future<Map<String, dynamic>> newestOfAllReleases() async {
+  Future<Map<String, dynamic>> newestOfAllReleases({
+    bool stable = false,
+  }) async {
     try {
       for (var page = 1; page <= _releasePages; page++) {
         final response = await dio.get<List<dynamic>>(
-          'https://api.github.com/repos/$repository/releases',
+          'https://api.github.com/repos/$_repository/releases',
           queryParameters: {'per_page': _releasesPerPage, 'page': page},
           options: Options(responseType: ResponseType.json),
         );
         final listed = response.data!;
         final releases = {
           for (final release in listed)
-            if (release case {'draft': false, 'tag_name': final String tag})
+            if (release case {
+              'draft': false,
+              'tag_name': final String tag,
+            } when !stable || release['prerelease'] != true)
               tag: release as Map<String, dynamic>,
         };
-        for (final tag in _candidates(releases.keys)) {
+        for (final tag in _candidates(releases.keys, stable)) {
+          if (_harmony) return releases[tag]!;
           if (releases[tag] case {
             'assets': final List<dynamic> assets,
           } when _namesChecksums(assets, tag)) {
@@ -160,17 +183,21 @@ class Request {
       );
     }
     final response = await dio.get<String>(
-      'https://github.com/$repository/releases.atom',
+      'https://github.com/$_repository/releases.atom',
       options: Options(responseType: ResponseType.plain),
     );
-    for (final tag in _candidates(releaseTagsOfFeed(response.data ?? ''))) {
-      if (await _hasChecksums(tag)) return {'tag_name': tag};
+    for (final tag in _candidates(
+      releaseTagsOfFeed(response.data ?? ''),
+      stable,
+    )) {
+      if (_harmony || await _hasChecksums(tag)) return {'tag_name': tag};
     }
     throw FormatException('No ${appReleaseLine.name} release in the feed');
   }
 
-  Iterable<String> _candidates(Iterable<String> tags) =>
-      releaseTagsNewestFirst(tags, appReleaseLine).where(namesReleaseFiles);
+  Iterable<String> _candidates(Iterable<String> tags, bool stable) => _harmony
+      ? harmonyCandidates(tags, stable: stable)
+      : releaseTagsNewestFirst(tags, appReleaseLine).where(namesReleaseFiles);
 
   bool _namesChecksums(List<dynamic> assets, String tag) {
     final name = updateChecksumsName(tag);
@@ -198,7 +225,7 @@ class Request {
   Future<Map<String, dynamic>> latestRelease() async {
     try {
       final response = await dio.get<Map<String, dynamic>>(
-        'https://api.github.com/repos/$repository/releases/latest',
+        'https://api.github.com/repos/$_repository/releases/latest',
         options: Options(responseType: ResponseType.json),
       );
       return response.data!;
@@ -209,7 +236,7 @@ class Request {
       );
     }
     final response = await dio.get<void>(
-      'https://github.com/$repository/releases/latest',
+      'https://github.com/$_repository/releases/latest',
       options: Options(
         followRedirects: false,
         validateStatus: (status) => status != null && status < 400,
@@ -221,7 +248,7 @@ class Request {
     if (tagIndex == 0 || tagIndex >= segments.length) {
       throw FormatException('No release tag in the redirect', location);
     }
-    return {'tag_name': segments[tagIndex]};
+    return {'tag_name': segments.skip(tagIndex).join('/')};
   }
 
   Future<String> downloadVerifiedRelease({
@@ -298,7 +325,7 @@ Iterable<String> releaseTagsOfFeed(String feed) sync* {
     final segments = Uri.tryParse(match[1]!)?.pathSegments ?? const [];
     final tagIndex = segments.indexOf('tag') + 1;
     if (tagIndex > 0 && tagIndex < segments.length) {
-      yield segments[tagIndex];
+      yield segments.skip(tagIndex).join('/');
     }
   }
 }

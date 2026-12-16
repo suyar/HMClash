@@ -254,7 +254,9 @@ void main() {
     await tester.pump();
 
     expect(find.byType(AboutView), findsOneWidget);
-    expect(find.text('Telegram'), findsOneWidget);
+    expect(find.text('Telegram'), findsNothing);
+    expect(find.text(currentAppLocalizations.otherContributors), findsNothing);
+    expect(find.text('github.com/suyar/HMClash'), findsOneWidget);
     final hero = find.byWidgetPredicate(
       (widget) => widget.runtimeType.toString() == '_AboutHero',
     );
@@ -305,12 +307,13 @@ void main() {
     );
     expect(find.byGlyph(AppGlyphs.autoCheckUpdate), findsOneWidget);
     expect(find.byGlyph(AppGlyphs.updateChannel), findsOneWidget);
-    final titleStart = tester.getRect(find.text(l10n.project)).left;
+    final project = find.widgetWithText(ListItem, 'github.com/suyar/HMClash');
+    final titleStart = tester
+        .getRect(find.descendant(of: project, matching: find.text('HMClash')))
+        .left;
     expect(tester.getRect(find.text(l10n.autoCheckUpdate)).left, titleStart);
     expect(tester.getRect(find.text(l10n.updateChannel)).left, titleStart);
-    final linkRowHeight = tester
-        .getSize(find.widgetWithText(ListItem, l10n.project))
-        .height;
+    final linkRowHeight = tester.getSize(project).height;
     expect(tester.getSize(find.byType(ConfigToggleItem)).height, linkRowHeight);
     expect(
       tester.getSize(find.byType(ConfigOptionsItem<UpdateChannel>)).height,

@@ -2688,10 +2688,394 @@ abstract class AppLocalizations {
   /// **'Tap a database below to set its download URL'**
   String get geoSourceCustomHint;
 
+  /// No description provided for @harmonyExcludeWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude current Wi-Fi'**
+  String get harmonyExcludeWifi;
+
+  /// No description provided for @harmonyWifiUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot read the current Wi-Fi name. Check your connection or add the SSID manually.'**
+  String get harmonyWifiUnavailable;
+
+  /// No description provided for @harmonyVpnBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to the home screen to keep the VPN running in the background. Removing the app from recent tasks may disconnect it.'**
+  String get harmonyVpnBackground;
+
+  /// No description provided for @harmonyNotification.
+  ///
+  /// In en, this message translates to:
+  /// **'Show traffic in notifications'**
+  String get harmonyNotification;
+
+  /// No description provided for @harmonyNotificationDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications for HMClash in system settings to show traffic while running.'**
+  String get harmonyNotificationDenied;
+
+  /// No description provided for @harmonyStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get harmonyStop;
+
+  /// No description provided for @harmonyCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Local app catalog'**
+  String get harmonyCatalog;
+
+  /// No description provided for @harmonyCatalogConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the catalog with names, bundle IDs and UIDs for {count} apps? Confirm only if you initiated this HDC transfer. New connections use this catalog for PROCESS-NAME if the system hides the bundle ID. Refresh it after reinstalling apps.'**
+  String harmonyCatalogConfirm(int count);
+
+  /// No description provided for @harmonyCatalogDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the catalog and custom icons? New connections will no longer use it. Saved proxy lists stay unchanged.'**
+  String get harmonyCatalogDelete;
+
+  /// No description provided for @harmonyIconHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an app icon to change or reset it.'**
+  String get harmonyIconHint;
+
+  /// No description provided for @harmonyPickIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a local image up to 512 KB and 4096 pixels per side.'**
+  String get harmonyPickIcon;
+
+  /// No description provided for @harmonyResetIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset this icon?'**
+  String get harmonyResetIcon;
+
+  /// No description provided for @harmonyAppProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-app proxy'**
+  String get harmonyAppProxy;
+
+  /// No description provided for @harmonyDetectedApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose apps'**
+  String get harmonyDetectedApps;
+
+  /// No description provided for @harmonyCommonApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Common HarmonyOS apps'**
+  String get harmonyCommonApps;
+
+  /// No description provided for @harmonyBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste multiple apps'**
+  String get harmonyBatch;
+
+  /// No description provided for @harmonyBatchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter names or bundle IDs separated by commas or new lines'**
+  String get harmonyBatchHint;
+
+  /// No description provided for @harmonyBatchUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'No unique match for “{value}”. Use the full bundle ID.'**
+  String harmonyBatchUnknown(String value);
+
+  /// No description provided for @harmonySelectedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected only'**
+  String get harmonySelectedOnly;
+
+  /// No description provided for @harmonyCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'App category'**
+  String get harmonyCategory;
+
+  /// No description provided for @harmonySocial.
+  ///
+  /// In en, this message translates to:
+  /// **'Social & messaging'**
+  String get harmonySocial;
+
+  /// No description provided for @harmonyBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browsing & news'**
+  String get harmonyBrowser;
+
+  /// No description provided for @harmonyMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Media & reading'**
+  String get harmonyMedia;
+
+  /// No description provided for @harmonyTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Maps & travel'**
+  String get harmonyTravel;
+
+  /// No description provided for @harmonyShopping.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping & services'**
+  String get harmonyShopping;
+
+  /// No description provided for @harmonyFinance.
+  ///
+  /// In en, this message translates to:
+  /// **'Finance & payments'**
+  String get harmonyFinance;
+
+  /// No description provided for @harmonyWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work & storage'**
+  String get harmonyWork;
+
+  /// No description provided for @harmonyGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games'**
+  String get harmonyGames;
+
+  /// No description provided for @harmonyTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools & health'**
+  String get harmonyTools;
+
+  /// No description provided for @harmonySystemNow.
+  ///
+  /// In en, this message translates to:
+  /// **'System picker · Installed when selected'**
+  String get harmonySystemNow;
+
+  /// No description provided for @harmonySystemSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Past system selection · Installation unknown'**
+  String get harmonySystemSaved;
+
+  /// No description provided for @harmonyHdc.
+  ///
+  /// In en, this message translates to:
+  /// **'HDC · Installed at import'**
+  String get harmonyHdc;
+
+  /// No description provided for @harmonySyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'HDC sync failed. The catalog was not changed.'**
+  String get harmonySyncFailed;
+
+  /// No description provided for @harmonySyncResult.
+  ///
+  /// In en, this message translates to:
+  /// **'HDC sync complete. Added {added}, changed {changed}, removed {removed}, disabled mappings {invalid}.'**
+  String harmonySyncResult(int added, int changed, int removed, int invalid);
+
+  /// No description provided for @harmonyUidConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'HDC · UID conflict. Mapping disabled. Sync again.'**
+  String get harmonyUidConflict;
+
+  /// No description provided for @harmonyUidExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'HDC · UID unverified or expired. Sync again.'**
+  String get harmonyUidExpired;
+
+  /// No description provided for @harmonyObserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection history · Installation unknown'**
+  String get harmonyObserved;
+
+  /// No description provided for @harmonyBuiltin.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in · Installation unknown'**
+  String get harmonyBuiltin;
+
+  /// No description provided for @harmonyImported.
+  ///
+  /// In en, this message translates to:
+  /// **'File · Installation unknown'**
+  String get harmonyImported;
+
+  /// No description provided for @harmonyPasted.
+  ///
+  /// In en, this message translates to:
+  /// **'Pasted · Installation unknown'**
+  String get harmonyPasted;
+
+  /// No description provided for @harmonySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved · Installation unknown'**
+  String get harmonySaved;
+
+  /// No description provided for @harmonyCommonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation status is unknown. Search by name, pinyin or bundle name.'**
+  String get harmonyCommonHint;
+
+  /// No description provided for @harmonyDirectoryUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update app catalog'**
+  String get harmonyDirectoryUpdate;
+
+  /// No description provided for @harmonyDirectoryVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Catalog v{version} · {count} apps'**
+  String harmonyDirectoryVersion(int version, int count);
+
+  /// No description provided for @harmonyDirectoryCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'The app catalog is up to date'**
+  String get harmonyDirectoryCurrent;
+
+  /// No description provided for @harmonyDirectoryDone.
+  ///
+  /// In en, this message translates to:
+  /// **'App catalog updated'**
+  String get harmonyDirectoryDone;
+
+  /// No description provided for @harmonyDirectoryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed. Keeping the current catalog.'**
+  String get harmonyDirectoryFailed;
+
+  /// No description provided for @harmonyDirectoryOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Online catalog · Installation unknown'**
+  String get harmonyDirectoryOnline;
+
+  /// No description provided for @harmonySystemPicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose installed apps'**
+  String get harmonySystemPicker;
+
+  /// No description provided for @harmonySystemPickerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to 50 at a time. Tap Save to apply the selection.'**
+  String get harmonySystemPickerHint;
+
+  /// No description provided for @harmonyPickerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot open the system picker. Import a file or use HDC.'**
+  String get harmonyPickerFailed;
+
+  /// No description provided for @harmonyLabelsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save app names. Routing still uses bundle IDs.'**
+  String get harmonyLabelsFailed;
+
+  /// No description provided for @harmonyHiddenApps.
+  ///
+  /// In en, this message translates to:
+  /// **'The system withheld bundle names for {count} UIDs. Import names from a file or enter them manually.'**
+  String harmonyHiddenApps(int count);
+
+  /// No description provided for @harmonyImportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive a local catalog sent by HDC within 3 minutes, or select a UTF-8 file with one bundle ID per line (up to 512 KB).'**
+  String get harmonyImportHint;
+
+  /// No description provided for @harmonyDetectedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'From API 23, connections can be identified by UID. Import a local catalog if the system hides bundle IDs. Enable Always find process, use an app, then refresh.'**
+  String get harmonyDetectedHint;
+
+  /// No description provided for @harmonyApplicationLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Select 1 to {count} apps for this mode.'**
+  String harmonyApplicationLimit(int count);
+
+  /// No description provided for @harmonyBundleNames.
+  ///
+  /// In en, this message translates to:
+  /// **'App bundle names'**
+  String get harmonyBundleNames;
+
+  /// No description provided for @harmonyBundleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a HarmonyOS bundle name such as com.example.app. An empty list turns off access control.'**
+  String get harmonyBundleHint;
+
+  /// No description provided for @harmonyProxyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the default HTTP proxy and WLAN settings'**
+  String get harmonyProxyHint;
+
+  /// No description provided for @harmonyProxyGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'To configure the proxy manually, enter the address and port above in the current WLAN proxy settings. Add excluded domains there if needed. Keep HMClash running and remove the manual proxy before stopping it.'**
+  String get harmonyProxyGuide;
+
+  /// No description provided for @harmonyCaSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'CA certificates'**
+  String get harmonyCaSettings;
+
+  /// No description provided for @harmonyCaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'View, install or remove certificates in system settings. This core does not support MITM.'**
+  String get harmonyCaHint;
+
+  /// No description provided for @harmonySettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to open this page. Use system settings.'**
+  String get harmonySettingsFailed;
+
+  /// No description provided for @harmonyRouteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the VPN address families, CIDRs and route count (up to {count}).'**
+  String harmonyRouteError(int count);
+
   /// No description provided for @harmonyVpnLimits.
   ///
   /// In en, this message translates to:
-  /// **'This HarmonyOS build routes traffic through the VPN. System proxy, bypass domains and app bypass are unavailable. MTU is limited to 1500 bytes.'**
+  /// **'The VPN cannot change the system proxy or allow apps to bypass it. Maximum MTU is 1500 bytes.'**
   String get harmonyVpnLimits;
 
   /// No description provided for @bypassLocalWindowsOnly.

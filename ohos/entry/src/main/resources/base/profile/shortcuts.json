@@ -1,0 +1,34 @@
+{
+  "shortcuts": [
+    {
+      "shortcutId": "start",
+      "label": "$string:shortcut_start",
+      "icon": "$media:shortcut_start",
+      "wants": [{
+        "bundleName": "com.follow.hmclash",
+        "abilityName": "EntryAbility",
+        "parameters": { "hmControl": "start" }
+      }]
+    },
+    {
+      "shortcutId": "stop",
+      "label": "$string:shortcut_stop",
+      "icon": "$media:shortcut_stop",
+      "wants": [{
+        "bundleName": "com.follow.hmclash",
+        "abilityName": "EntryAbility",
+        "parameters": { "hmControl": "stop" }
+      }]
+    },
+    {
+      "shortcutId": "toggle",
+      "label": "$string:shortcut_toggle",
+      "icon": "$media:shortcut_toggle",
+      "wants": [{
+        "bundleName": "com.follow.hmclash",
+        "abilityName": "EntryAbility",
+        "parameters": { "hmControl": "toggle" }
+      }]
+    }
+  ]
+}

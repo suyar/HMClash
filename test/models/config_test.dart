@@ -17,6 +17,23 @@ T roundTrip<T>(
 }
 
 void main() {
+  test('Harmony uses phone defaults and keeps customized dashboard cards', () {
+    final phone = dashboardDefaultsFor(SupportPlatform.HarmonyOS);
+    expect(phone, dashboardDefaultsFor(SupportPlatform.Android));
+    expect(phone, isNot(contains(DashboardWidget.vpnButton)));
+    expect(phone, isNot(contains(DashboardWidget.networkTakeover)));
+    expect(
+      dashboardDefaultsFor(SupportPlatform.Windows),
+      defaultDashboardWidgets,
+    );
+    const saved = [
+      DashboardWidget.currentOutbound,
+      DashboardWidget.vpnButton,
+      DashboardWidget.intranetIp,
+    ];
+    expect(dashboardWidgetsFromJson(saved.map((e) => e.name).toList()), saved);
+  });
+
   group('GeoResource JSON', () {
     test('exposes mihomo raw config keys', () {
       expect(GeoResource.MMDB.configKey, 'mmdb');

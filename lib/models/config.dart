@@ -151,15 +151,21 @@ const List<DashboardWidget> defaultDashboardWidgets = [
 
 /// A phone starts without the VPN switch and the diagnostic cards, which stay
 /// addable. The field default keeps the shared list because it must be const.
-final List<DashboardWidget> platformDefaultDashboardWidgets = system.isAndroid
-    ? const [
+final platformDefaultDashboardWidgets = dashboardDefaultsFor(
+  SupportPlatform.currentPlatform,
+);
+
+List<DashboardWidget> dashboardDefaultsFor(SupportPlatform platform) =>
+    switch (platform) {
+      SupportPlatform.Android || SupportPlatform.HarmonyOS => const [
         DashboardWidget.currentOutbound,
         DashboardWidget.networkSpeed,
         DashboardWidget.outboundMode,
         DashboardWidget.profiles,
         DashboardWidget.proxyGroups,
-      ]
-    : defaultDashboardWidgets;
+      ],
+      _ => defaultDashboardWidgets,
+    };
 
 const _legacyDefaultDashboardWidgets = {
   'networkSpeed',

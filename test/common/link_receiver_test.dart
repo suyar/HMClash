@@ -122,7 +122,17 @@ void main() {
 
       await expectLater(
         _request(receiver.address),
-        throwsA(isA<SocketException>()),
+        throwsA(
+          anyOf([
+            isA<SocketException>(),
+            if (Platform.isWindows)
+              isA<HttpException>().having(
+                (error) => error.message,
+                'message',
+                'Connection closed before full header was received',
+              ),
+          ]),
+        ),
       );
     });
 

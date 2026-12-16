@@ -146,7 +146,9 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView> {
 
   Future<void> _handleImportFromFile() async {
     final file = await globalState.safeRun(picker.pickerFile);
-    if (file == null || !mounted) {
+    if (file == null) return;
+    if (!mounted) {
+      await file.releaseImport();
       return;
     }
     await _import(file.readBytes);

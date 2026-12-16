@@ -223,20 +223,24 @@ class DashboardCardHeader extends StatelessWidget {
           color: colorScheme.onSurfaceVariant,
         ),
     ];
-    final start = Row(
-      spacing: 8,
-      children: [
-        Flexible(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        ),
-        ...leading,
-      ],
+    final label = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
     );
+    final start = leading.isEmpty
+        ? label
+        : DashboardCappedRow(
+            start: label,
+            startFit: FlexFit.loose,
+            share: 2 / 3,
+            end: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: leading,
+            ),
+          );
     return SizedBox(
       height: (mobile ? 26 : height) * scale,
       child: Row(
@@ -308,12 +312,14 @@ class DashboardCappedRow extends StatelessWidget {
     required this.end,
     this.share = 0.5,
     this.spacing = 8,
+    this.startFit = FlexFit.tight,
   });
 
   final Widget start;
   final Widget end;
   final double share;
   final double spacing;
+  final FlexFit startFit;
 
   @override
   Widget build(BuildContext context) {
@@ -321,7 +327,7 @@ class DashboardCappedRow extends StatelessWidget {
       builder: (context, constraints) => Row(
         spacing: spacing,
         children: [
-          Expanded(child: start),
+          Flexible(fit: startFit, child: start),
           ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: math.max(0, constraints.maxWidth - spacing) * share,

@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/plugins/harmony.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:rust_api/rust_api.dart' as rust;
@@ -64,16 +65,37 @@ class _RustWifiSsidHost implements WifiSsidHost {
   }
 }
 
-/// Android answers from the app's `WifiSsidPlugin`, the desktop from
-/// rust_api's `wifi` module.
+class HarmonyWifiSsidHost implements WifiSsidHost {
+  const HarmonyWifiSsidHost();
+
+  @override
+  Future<String?> getSsid() =>
+      HarmonyHost.channel.invokeMethod<String>('wifiSsid');
+
+  @override
+  Future<rust.WifiSsidPermission> checkPermission() async {
+    final allowed = await HarmonyHost.channel.invokeMethod<bool>(
+      'wifiPermission',
+    );
+    return allowed == true
+        ? rust.WifiSsidPermission.granted
+        : rust.WifiSsidPermission.permanentlyDenied;
+  }
+
+  @override
+  Future<rust.WifiSsidPermission> requestPermission() => checkPermission();
+}
+
 class WifiSsidManager {
   WifiSsidManager._();
 
   static final instance = WifiSsidManager._();
 
-  WifiSsidHost _host = system.isAndroid
-      ? const AndroidWifiSsidHost()
-      : const _RustWifiSsidHost();
+  WifiSsidHost _host = switch (system) {
+    _ when system.isHarmony => const HarmonyWifiSsidHost(),
+    _ when system.isAndroid => const AndroidWifiSsidHost(),
+    _ => const _RustWifiSsidHost(),
+  };
 
   @visibleForTesting
   void resetForTesting(WifiSsidHost host) {

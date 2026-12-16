@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'sources.dart';
@@ -38,12 +37,12 @@ void main() {
       final offenders = <String>[];
 
       for (final entity in sourceEntities()) {
+        final path = sourcePath(entity);
         if (entity is! File ||
-            !entity.path.endsWith('.dart') ||
-            entity.path.contains('/generated/')) {
+            !path.endsWith('.dart') ||
+            path.contains('/generated/')) {
           continue;
         }
-        final path = p.relative(entity.path);
         if (_allowed.contains(path)) {
           continue;
         }

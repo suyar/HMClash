@@ -7,7 +7,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/file.dart';
+import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony.dart';
@@ -20,9 +23,40 @@ typedef HarmonyVpnStream = ({
   void Function() close,
 });
 
+typedef HarmonyApplications = ({List<String> names, int hidden});
+
 class HarmonyVpn {
   static const enabled = bool.fromEnvironment('HARMONY_VPN');
   static const maxMtu = 1500;
+  static int applicationLimit(int api) => api >= 23 ? 256 : 64;
+
+  static int routeLimit(int api) => api >= 23 ? 10000 : 1024;
+
+  static bool validRoutes(VpnOptions options, int api) {
+    if (options.routeAddress.isEmpty) return true;
+    var count = 0;
+    for (final route in options.routeAddress) {
+      if (!options.ipv6 && route.contains(':')) continue;
+      if (++count > routeLimit(api) || !isCidr(route)) return false;
+    }
+    return count > 0;
+  }
+
+  static Future<List<String>> tunnelRoutes(VpnOptions options) async {
+    if (options.routeAddress.isEmpty) return const [];
+    final routes = options.routeAddress
+        .where((route) => options.ipv6 || !route.contains(':'))
+        .toList();
+    // Private-network exclusions can also remove the tunnel's own DNS server.
+    final missing = await subtractCidrsTask([
+      '198.18.0.2/32',
+      if (options.ipv6) 'fdfe:dcba:9876::2/128',
+    ], routes);
+    return [...routes, ...missing];
+  }
+
+  DateTime? _startedAt;
+  DateTime? get startedAt => active ? _startedAt : null;
 
   static int effectiveMtu(int mtu) =>
       mtu == 0 ? maxMtu : mtu.clamp(minTunMtu, maxMtu);
@@ -91,6 +125,24 @@ class HarmonyVpn {
   Completer<bool>? _recovery;
   var _waitingForResume = false;
   var _visible = true;
+  String? _status;
+
+  void configureStatus(List<String> values) {
+    if (_status == null && values.isEmpty) return;
+    _status = 'status ${jsonEncode(values)}\n';
+    _sendStatus();
+  }
+
+  void _sendStatus() {
+    final message = _status;
+    if (message == null) return;
+    try {
+      _socket?.write(message);
+    } on StateError {
+      // A reconnect replays the latest choice, including an opt-out.
+    }
+  }
+
   var _generation = 0;
   bool get active => _socket != null || _recovery != null;
 
@@ -139,8 +191,18 @@ class HarmonyVpn {
         .listen(
           (line) {
             if (generation != _generation) return;
-            if (line == 'ready true' && !ready.isCompleted) {
+            if (line.startsWith('ready ') && !ready.isCompleted) {
+              final stamp = int.tryParse(line.substring(6));
+              if (stamp != null &&
+                  stamp > 0 &&
+                  stamp <= DateTime.now().millisecondsSinceEpoch) {
+                _startedAt = DateTime.fromMillisecondsSinceEpoch(stamp);
+              } else if (line != 'ready true') {
+                closed();
+                return;
+              }
               _socket = socket;
+              _sendStatus();
               ready.complete(true);
               return;
             }
@@ -172,7 +234,12 @@ class HarmonyVpn {
   void _lost(HarmonyVpnStream socket) {
     if (_socket?.bytes != socket.bytes) return;
     _socket = null;
+    final release = _pending.remove('release');
     _failPending();
+    if (release != null) {
+      release.complete(Uint8List(0));
+      return;
+    }
     if (reconnect == null) {
       onStopped();
       return;
@@ -254,12 +321,48 @@ class HarmonyVpn {
     }
     final socket = _socket;
     if (socket == null) throw StateError('VPN connection lost');
-    final id = call.id!;
+    return _request(socket, call.id!, jsonEncode(call), timeout);
+  }
+
+  Future<bool> reloadCatalog() async {
+    final socket = _socket;
+    if (socket == null) return !active;
+    final reply = await _request(
+      socket,
+      'catalog',
+      'catalog',
+      const Duration(seconds: 2),
+    );
+    return utf8.decode(reply) == 'true';
+  }
+
+  Future<HarmonyApplications> applications() async {
+    final socket = _socket;
+    if (socket == null) return (names: const <String>[], hidden: 0);
+    final bytes = await _request(
+      socket,
+      'apps',
+      'apps',
+      const Duration(seconds: 2),
+    );
+    final response = jsonDecode(utf8.decode(bytes)) as Map;
+    return (
+      names: (response['Names'] as List).cast<String>(),
+      hidden: response['Hidden'] as int,
+    );
+  }
+
+  Future<Uint8List> _request(
+    HarmonyVpnStream socket,
+    String id,
+    String message,
+    Duration timeout,
+  ) async {
     if (_pending.containsKey(id)) throw StateError('Duplicate Core request ID');
     final reply = Completer<Uint8List>();
     _pending[id] = reply;
     try {
-      socket.write('${jsonEncode(call)}\n');
+      socket.write('$message\n');
       return await reply.future.timeout(timeout);
     } finally {
       _pending.remove(id);
@@ -268,8 +371,26 @@ class HarmonyVpn {
 
   Future<void> start(SharedState state) async {
     if (active) return;
-    if (!enabled || await HarmonyHost.field<int>('api') < 22) {
+    final api = await HarmonyHost.field<int>('api');
+    if (!enabled || api < 22) {
       throw UnsupportedError('HarmonyOS VPN requires API 22 and a VPN build');
+    }
+    final options = state.vpnOptions!;
+    final routes = validRoutes(options, api)
+        ? await tunnelRoutes(options)
+        : null;
+    if (routes == null || routes.length > routeLimit(api)) {
+      throw MessageException(
+        currentAppLocalizations.harmonyRouteError(routeLimit(api)),
+      );
+    }
+    final acl = options.accessControlProps;
+    if (acl.enable &&
+        (acl.currentList.isEmpty ||
+            acl.currentList.length > applicationLimit(api))) {
+      throw MessageException(
+        currentAppLocalizations.harmonyApplicationLimit(applicationLimit(api)),
+      );
     }
     final home = (await HarmonyHost.directory('files')).path;
     final request = File('$home/harmony-vpn.json');
@@ -285,16 +406,24 @@ class HarmonyVpn {
         'expires': DateTime.now()
             .add(const Duration(minutes: 3))
             .millisecondsSinceEpoch,
-        'vpn': effectiveOptions(state.vpnOptions!),
+        'vpn': effectiveOptions(options).copyWith(routeAddress: routes),
         'setup': state.setupParams!,
-        'resolvers': HarmonyHost.physicalDns,
       }),
     );
     try {
       await HarmonyHost.channel.invokeMethod<void>('startVpn', nonce);
       for (var i = 0; i < 150; i++) {
         if (await failure.exists()) {
-          throw StateError('HarmonyOS VPN extension failed to start');
+          final detail = await failure.readAsString();
+          final reason =
+              RegExp(
+                r'^(request|applications|network|protection|interface|core) -?\d+$',
+              ).hasMatch(detail)
+              ? ' ($detail)'
+              : '';
+          throw MessageException(
+            currentAppLocalizations.vpnServiceStartFailed + reason,
+          );
         }
         if (await attach()) return;
         await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -313,11 +442,26 @@ class HarmonyVpn {
 
   Future<void> stop() async {
     if (!active) return;
+    final socket = _socket;
+    if (socket != null) {
+      try {
+        await _request(
+          socket,
+          'release',
+          'release',
+          const Duration(seconds: 3),
+        );
+      } catch (_) {
+        // The system may have already stopped the extension.
+      }
+    }
     await HarmonyHost.channel.invokeMethod<void>('stopVpn');
     detach();
   }
 
   void detach() {
+    _status = null;
+    _startedAt = null;
     _generation++;
     _waitingForResume = false;
     _recovery?.complete(false);

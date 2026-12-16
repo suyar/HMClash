@@ -107,6 +107,34 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     unawaited(ref.read(batteryOptimizationIgnoredProvider.notifier).request());
   }
 
+  Future<void> _excludeCurrentWifi() async {
+    if (ref.read(safeModeProvider)) return;
+    final l = context.appLocalizations;
+    try {
+      final permission = await wifiSsidManager.checkPermission();
+      if (!mounted) return;
+      if (permission != WifiSsidPermission.granted) {
+        dialogs.showBanner(l.harmonyWifiUnavailable);
+        return;
+      }
+      final ssid = await wifiSsidManager.getSsid();
+      if (!mounted) return;
+      if (ssid == null || ssid.isEmpty) {
+        dialogs.showBanner(l.harmonyWifiUnavailable);
+        return;
+      }
+      if (ref.read(excludeSSIDsProvider).contains(ssid)) {
+        dialogs.showBanner(l.existsTip('SSID'));
+        return;
+      }
+      ref
+          .read(excludeSSIDsProvider.notifier)
+          .update((items) => [...items, ssid]);
+    } on PlatformException {
+      if (mounted) dialogs.showBanner(l.harmonyWifiUnavailable);
+    }
+  }
+
   Future<void> _handleAddOrUpdate([String? ssid]) async {
     final ssids = ref.read(excludeSSIDsProvider);
     final appLocalizations = context.appLocalizations;
@@ -375,17 +403,40 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
   Widget build(BuildContext context) {
     final excludeSSIDs = ref.watch(excludeSSIDsProvider);
     final selectedItems = ref.watch(itemsProvider(key));
+    final showWifi = system.isHarmony && !ref.watch(safeModeProvider);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
+          if (showWifi)
+            SliverPadding(
+              padding: context.listInsets.page().copyWith(
+                top: context.sectionsTopPadding,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: generateSection(
+                  items: [
+                    ListItem(
+                      title: Text(context.appLocalizations.harmonyExcludeWifi),
+                      trailing: const GlyphIcon(AppGlyphs.wifi),
+                      onTap: _excludeCurrentWifi,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (_needsLocationPermission)
+            SliverPadding(
+              padding: context.listInsets.page().copyWith(
+                top: context.sectionsTopPadding,
+              ),
+              sliver: SliverToBoxAdapter(child: _buildPrerequisites()),
+            ),
           SliverPadding(
             padding: context.listInsets.page().copyWith(
-              top: context.sectionsTopPadding,
+              top: _needsLocationPermission || showWifi
+                  ? 0
+                  : context.sectionsTopPadding,
             ),
-            sliver: SliverToBoxAdapter(child: _buildPrerequisites()),
-          ),
-          SliverPadding(
-            padding: context.listInsets.page(),
             sliver: SliverToBoxAdapter(child: _buildExcludeSsidsHeader()),
           ),
           _buildExcludeSsidsList(excludeSSIDs, selectedItems),

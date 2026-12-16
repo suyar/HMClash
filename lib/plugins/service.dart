@@ -67,7 +67,13 @@ class Service {
     reconnect: HarmonyVpn.open,
   );
 
+  Future<HarmonyApplications> harmonyApplications() => _vpn.applications();
+
+  Future<bool> reloadHarmonyCatalog() => _vpn.reloadCatalog();
+
   void setHarmonyVisible(bool visible) => _vpn.setVisible(visible);
+
+  void setHarmonyStatus(List<String> values) => _vpn.configureStatus(values);
 
   int _commandRevision = 0;
   bool _startRequested = false;
@@ -169,7 +175,7 @@ class Service {
           rethrow;
         }
       }
-      _startedAt ??= DateTime.now();
+      _startedAt = _vpn.startedAt ?? _startedAt ?? DateTime.now();
       return true;
     }
     _startRequested = true;
@@ -209,7 +215,7 @@ class Service {
     if (_harmony != null) {
       if (HarmonyVpn.enabled && await _vpn.attach()) {
         _restoreLocal = true;
-        _startedAt ??= DateTime.now();
+        _startedAt = _vpn.startedAt ?? DateTime.now();
       } else {
         _listenToLocalCore();
       }
@@ -240,7 +246,7 @@ class Service {
   }
 
   Future<DateTime?> getRunTime() async {
-    if (_harmony != null) return _startedAt;
+    if (_harmony != null) return _vpn.startedAt ?? _startedAt;
     final ms = await methodChannel.invokeMethod<int>('getRunTime') ?? 0;
     if (ms == 0) {
       return null;

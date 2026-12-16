@@ -192,10 +192,14 @@ class SetupAction extends _$SetupAction {
       return;
     }
     _startTime = startTime;
+    final recoverVpn =
+        system.isHarmony &&
+        bootGuard.takeVpnResume() &&
+        ref.read(vpnSettingProvider).enable;
     if (running) {
       globalState.lastConfigMd5 = digest;
       await _run(true, initialize: true, resume: true);
-    } else if (ref.read(appSettingProvider).autoRun) {
+    } else if (recoverVpn || ref.read(appSettingProvider).autoRun) {
       await setRunning(true, initialize: true);
     } else {
       await globalState.safeRun(() => applyProfile(force: true));
@@ -319,9 +323,11 @@ class SetupAction extends _$SetupAction {
 
   Future<void> _setCoreRunning(_RunRequest request) {
     return _listenerScheduler.run(() async {
-      if (!_isCurrent(request) ||
-          request.running && ref.read(suspendProvider) ||
-          ref.read(safeModeProvider)) {
+      if (!_isCurrent(request) || ref.read(safeModeProvider)) {
+        return;
+      }
+      if (request.running && ref.read(suspendProvider)) {
+        if (system.isHarmony && request.resume) await _setListening(false);
         return;
       }
       await _setListening(request.running);
@@ -330,6 +336,7 @@ class SetupAction extends _$SetupAction {
 
   Future<void> _setListening(bool running) async {
     final vpnOptions = await ref.read(vpnOptionsProvider.future);
+    if (system.isHarmony && !running) await bootGuard.setVpnActive(false);
     try {
       await setCoreRunning(running);
     } catch (error) {
@@ -342,6 +349,7 @@ class SetupAction extends _$SetupAction {
         ? vpnOptions
         : null;
     if (system.isHarmony) {
+      if (running) await bootGuard.setVpnActive(vpnOptions.enable);
       ref.read(routeTrackerProvider.notifier)
         ..bumpHostEpoch()
         ..resync();
@@ -362,6 +370,14 @@ class SetupAction extends _$SetupAction {
         try {
           await _setListening(!ref.read(suspendProvider));
         } catch (error) {
+          if (system.isHarmony && ref.read(isStartProvider)) {
+            dialogs.showBanner(
+              userFacingErrorMessage(error, currentAppLocalizations),
+              level: BannerLevel.error,
+            );
+            if (!ref.read(suspendProvider)) _setLocalRunning(false);
+            return;
+          }
           if (!_isUnanswered(error)) {
             rethrow;
           }

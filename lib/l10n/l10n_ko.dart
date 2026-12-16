@@ -1345,8 +1345,224 @@ class AppLocalizationsKo extends AppLocalizations {
   String get geoSourceCustomHint => '아래 데이터베이스를 눌러 다운로드 URL 설정';
 
   @override
+  String get harmonyExcludeWifi => '현재 Wi-Fi 제외';
+
+  @override
+  String get harmonyWifiUnavailable =>
+      'Wi-Fi 이름을 읽을 수 없습니다. 연결을 확인하거나 SSID를 직접 추가하세요.';
+
+  @override
+  String get harmonyVpnBackground =>
+      'VPN을 백그라운드에서 실행하려면 홈 화면으로 돌아가세요. 최근 앱에서 앱을 닫으면 VPN 연결이 끊길 수 있습니다.';
+
+  @override
+  String get harmonyNotification => '알림에 네트워크 속도 표시';
+
+  @override
+  String get harmonyNotificationDenied =>
+      '실행 중에 네트워크 속도를 표시하려면 시스템 설정에서 HMClash 알림을 허용하세요.';
+
+  @override
+  String get harmonyStop => '중지';
+
+  @override
+  String get harmonyCatalog => '기기 앱 목록';
+
+  @override
+  String harmonyCatalogConfirm(int count) {
+    return '앱 $count개의 이름, 패키지, UID로 목록을 바꿀까요? 이 기기에서 만든 신뢰할 수 있는 파일만 사용하세요. 시스템에서 패키지를 숨기면 새 연결의 PROCESS-NAME 확인에 사용합니다. 앱 재설치 후 갱신하세요.';
+  }
+
+  @override
+  String get harmonyCatalogDelete =>
+      '목록과 사용자 아이콘을 삭제할까요? 새 연결에 더 이상 적용되지 않습니다. 저장된 프록시 목록은 유지됩니다.';
+
+  @override
+  String get harmonyIconHint => '아이콘을 눌러 변경하거나 초기화하세요.';
+
+  @override
+  String get harmonyPickIcon => '512 KB 이하, 가로세로 각각 4096픽셀 이하인 이미지를 선택하세요.';
+
+  @override
+  String get harmonyResetIcon => '아이콘을 초기화할까요?';
+
+  @override
+  String get harmonyAppProxy => '앱별 프록시';
+
+  @override
+  String get harmonyDetectedApps => '앱 선택';
+
+  @override
+  String get harmonyCommonApps => '자주 쓰는 HarmonyOS 앱';
+
+  @override
+  String get harmonyBatch => '여러 앱 붙여넣기';
+
+  @override
+  String get harmonyBatchHint => '이름 또는 번들 ID를 줄 바꿈이나 쉼표로 구분하세요';
+
+  @override
+  String harmonyBatchUnknown(String value) {
+    return '“$value”을(를) 식별할 수 없습니다. 전체 번들 ID를 입력하세요.';
+  }
+
+  @override
+  String get harmonySelectedOnly => '선택한 앱만';
+
+  @override
+  String get harmonyCategory => '앱 분류';
+
+  @override
+  String get harmonySocial => '소셜 및 메신저';
+
+  @override
+  String get harmonyBrowser => '브라우저 및 뉴스';
+
+  @override
+  String get harmonyMedia => '미디어 및 독서';
+
+  @override
+  String get harmonyTravel => '지도 및 여행';
+
+  @override
+  String get harmonyShopping => '쇼핑 및 생활';
+
+  @override
+  String get harmonyFinance => '금융 및 결제';
+
+  @override
+  String get harmonyWork => '업무 및 저장소';
+
+  @override
+  String get harmonyGames => '게임';
+
+  @override
+  String get harmonyTools => '도구 및 건강';
+
+  @override
+  String get harmonySystemNow => '시스템 선택 · 선택 당시 설치됨';
+
+  @override
+  String get harmonySystemSaved => '이전 선택 · 설치 여부 미확인';
+
+  @override
+  String get harmonyHdc => 'HDC · 가져올 당시 설치됨';
+
+  @override
+  String get harmonySyncFailed => 'HDC 동기화에 실패했습니다. 기존 목록을 유지합니다.';
+
+  @override
+  String harmonySyncResult(int added, int changed, int removed, int invalid) {
+    return 'HDC 동기화 완료. 추가 $added, 변경 $changed, 삭제 $removed, 비활성 매핑 $invalid.';
+  }
+
+  @override
+  String get harmonyUidConflict => 'HDC · UID 충돌로 매핑이 중지되었습니다. 다시 동기화하세요.';
+
+  @override
+  String get harmonyUidExpired => 'HDC · UID가 확인되지 않았거나 만료되었습니다. 다시 동기화하세요.';
+
+  @override
+  String get harmonyObserved => '연결 기록 · 설치 여부 미확인';
+
+  @override
+  String get harmonyBuiltin => '내장 목록 · 설치 여부 미확인';
+
+  @override
+  String get harmonyImported => '파일 · 설치 여부 미확인';
+
+  @override
+  String get harmonyPasted => '붙여넣기 · 설치 여부 미확인';
+
+  @override
+  String get harmonySaved => '저장됨 · 설치 여부 미확인';
+
+  @override
+  String get harmonyCommonHint => '설치 여부는 확인되지 않았습니다. 이름, 병음 또는 번들 이름으로 검색하세요.';
+
+  @override
+  String get harmonyDirectoryUpdate => '앱 목록 업데이트';
+
+  @override
+  String harmonyDirectoryVersion(int version, int count) {
+    return '목록 v$version · 앱 $count개';
+  }
+
+  @override
+  String get harmonyDirectoryCurrent => '앱 목록이 최신 상태입니다';
+
+  @override
+  String get harmonyDirectoryDone => '앱 목록을 업데이트했습니다';
+
+  @override
+  String get harmonyDirectoryFailed => '업데이트에 실패해 현재 목록을 유지합니다';
+
+  @override
+  String get harmonyDirectoryOnline => '온라인 목록 · 설치 여부 미확인';
+
+  @override
+  String get harmonySystemPicker => '설치된 앱 선택';
+
+  @override
+  String get harmonySystemPickerHint =>
+      '한 번에 최대 50개까지 선택할 수 있습니다. 저장을 눌러 적용하세요.';
+
+  @override
+  String get harmonyPickerFailed => '시스템 선택기를 열 수 없습니다. 파일이나 HDC로 가져오세요.';
+
+  @override
+  String get harmonyLabelsFailed => '앱 이름을 저장할 수 없습니다. 패키지 이름으로 계속 라우팅합니다.';
+
+  @override
+  String harmonyHiddenApps(int count) {
+    return '시스템에서 UID $count개의 번들 이름을 제공하지 않았습니다. 파일에서 가져오거나 직접 입력하세요.';
+  }
+
+  @override
+  String get harmonyImportHint =>
+      'HDC로 보낸 목록을 3분 안에 받거나 한 줄에 패키지 하나를 적은 UTF-8 파일(최대 512 KB)을 선택하세요.';
+
+  @override
+  String get harmonyDetectedHint =>
+      'API 23부터 UID로 식별합니다. 패키지가 숨겨지면 목록을 가져오세요. 항상 프로세스 찾기를 켜고 앱을 사용한 후 새로고침하세요.';
+
+  @override
+  String harmonyApplicationLimit(int count) {
+    return '이 모드에서는 앱을 1개에서 $count개까지 선택하세요.';
+  }
+
+  @override
+  String get harmonyBundleNames => '앱 번들 이름';
+
+  @override
+  String get harmonyBundleHint =>
+      'com.example.app과 같은 HarmonyOS 번들 이름을 입력하세요. 목록이 비어 있으면 접근 제어가 꺼집니다.';
+
+  @override
+  String get harmonyProxyHint => '기본 HTTP 프록시와 WLAN 설정 확인';
+
+  @override
+  String get harmonyProxyGuide =>
+      '수동으로 설정하려면 현재 WLAN 프록시 설정에 위 주소와 포트를 입력하고 필요에 따라 제외할 도메인을 추가하세요. HMClash를 실행 상태로 유지하고 중지하기 전에 수동 프록시를 해제하세요.';
+
+  @override
+  String get harmonyCaSettings => 'CA 인증서 관리';
+
+  @override
+  String get harmonyCaHint =>
+      '시스템에서 인증서를 확인, 설치 또는 삭제합니다. 이 코어는 MITM을 지원하지 않습니다.';
+
+  @override
+  String get harmonySettingsFailed => '페이지를 열 수 없습니다. 시스템 설정을 이용하세요.';
+
+  @override
+  String harmonyRouteError(int count) {
+    return 'VPN 주소 체계, CIDR 및 경로 수(최대 $count개)를 확인하세요.';
+  }
+
+  @override
   String get harmonyVpnLimits =>
-      '이 HarmonyOS 버전은 VPN을 통해 트래픽을 전송합니다. 시스템 프록시, 도메인 제외 및 앱의 VPN 우회는 지원하지 않습니다. 최대 MTU는 1500바이트입니다.';
+      'VPN은 시스템 프록시를 변경하거나 앱 우회를 허용할 수 없습니다. 최대 MTU는 1500바이트입니다.';
 
   @override
   String get bypassLocalWindowsOnly => 'Windows 전용: 점이 없는 호스트 이름';

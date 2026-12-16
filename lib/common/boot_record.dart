@@ -64,12 +64,18 @@ class AppExitInfo {
   final AppExitReason reason;
   final int timestamp;
   final String? description;
+  final bool recovered;
 
   const AppExitInfo({
     required this.reason,
     required this.timestamp,
     this.description,
+    this.recovered = false,
   });
+
+  bool get recoveryLaunch =>
+      recovered &&
+      (reason == AppExitReason.exitSelf || reason == AppExitReason.unknown);
 
   static AppExitInfo? fromJson(Object? json) {
     if (json is! Map) {
@@ -101,6 +107,7 @@ class BootRecord {
   final int failureCount;
   final int? lastFailedProfileId;
   final int handledExitAt;
+  final bool vpnActive;
 
   const BootRecord({
     this.stage,
@@ -109,6 +116,7 @@ class BootRecord {
     this.failureCount = 0,
     this.lastFailedProfileId,
     this.handledExitAt = 0,
+    this.vpnActive = false,
   });
 
   static BootRecord? fromJson(Object? json) {
@@ -118,6 +126,7 @@ class BootRecord {
     final stage = json['stage'];
     return BootRecord(
       stage: BootStage.values.where((value) => value.name == stage).firstOrNull,
+      vpnActive: json['vpnActive'] == true,
       profileId: json['profileId'] is int ? json['profileId'] as int : null,
       startedAt: json['startedAt'] is int ? json['startedAt'] as int : 0,
       failureCount: json['failureCount'] is int
@@ -139,6 +148,7 @@ class BootRecord {
     'failureCount': failureCount,
     'lastFailedProfileId': lastFailedProfileId,
     'handledExitAt': handledExitAt,
+    if (vpnActive) 'vpnActive': true,
   };
 
   @override
@@ -150,6 +160,7 @@ class BootRecord {
           other.startedAt == startedAt &&
           other.failureCount == failureCount &&
           other.lastFailedProfileId == lastFailedProfileId &&
+          other.vpnActive == vpnActive &&
           other.handledExitAt == handledExitAt;
 
   @override
@@ -160,6 +171,7 @@ class BootRecord {
     failureCount,
     lastFailedProfileId,
     handledExitAt,
+    vpnActive,
   );
 
   @override
@@ -206,7 +218,7 @@ BootDecision resolveBootDecision({
       exitInfo.timestamp > record.handledExitAt &&
       exitInfo.timestamp >= record.startedAt;
   final reason = matchesLastRun ? exitInfo.reason : null;
-  if (reason != null && reason.isExternalStop) {
+  if (reason != null && reason.isExternalStop && !exitInfo!.recoveryLaunch) {
     return BootDecision(exitReason: reason);
   }
   final failureCount = record.failureCount + 1;

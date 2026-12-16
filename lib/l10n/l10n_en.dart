@@ -1385,8 +1385,236 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap a database below to set its download URL';
 
   @override
+  String get harmonyExcludeWifi => 'Exclude current Wi-Fi';
+
+  @override
+  String get harmonyWifiUnavailable =>
+      'Cannot read the current Wi-Fi name. Check your connection or add the SSID manually.';
+
+  @override
+  String get harmonyVpnBackground =>
+      'Return to the home screen to keep the VPN running in the background. Removing the app from recent tasks may disconnect it.';
+
+  @override
+  String get harmonyNotification => 'Show traffic in notifications';
+
+  @override
+  String get harmonyNotificationDenied =>
+      'Allow notifications for HMClash in system settings to show traffic while running.';
+
+  @override
+  String get harmonyStop => 'Stop';
+
+  @override
+  String get harmonyCatalog => 'Local app catalog';
+
+  @override
+  String harmonyCatalogConfirm(int count) {
+    return 'Replace the catalog with names, bundle IDs and UIDs for $count apps? Confirm only if you initiated this HDC transfer. New connections use this catalog for PROCESS-NAME if the system hides the bundle ID. Refresh it after reinstalling apps.';
+  }
+
+  @override
+  String get harmonyCatalogDelete =>
+      'Delete the catalog and custom icons? New connections will no longer use it. Saved proxy lists stay unchanged.';
+
+  @override
+  String get harmonyIconHint => 'Tap an app icon to change or reset it.';
+
+  @override
+  String get harmonyPickIcon =>
+      'Choose a local image up to 512 KB and 4096 pixels per side.';
+
+  @override
+  String get harmonyResetIcon => 'Reset this icon?';
+
+  @override
+  String get harmonyAppProxy => 'Per-app proxy';
+
+  @override
+  String get harmonyDetectedApps => 'Choose apps';
+
+  @override
+  String get harmonyCommonApps => 'Common HarmonyOS apps';
+
+  @override
+  String get harmonyBatch => 'Paste multiple apps';
+
+  @override
+  String get harmonyBatchHint =>
+      'Enter names or bundle IDs separated by commas or new lines';
+
+  @override
+  String harmonyBatchUnknown(String value) {
+    return 'No unique match for “$value”. Use the full bundle ID.';
+  }
+
+  @override
+  String get harmonySelectedOnly => 'Selected only';
+
+  @override
+  String get harmonyCategory => 'App category';
+
+  @override
+  String get harmonySocial => 'Social & messaging';
+
+  @override
+  String get harmonyBrowser => 'Browsing & news';
+
+  @override
+  String get harmonyMedia => 'Media & reading';
+
+  @override
+  String get harmonyTravel => 'Maps & travel';
+
+  @override
+  String get harmonyShopping => 'Shopping & services';
+
+  @override
+  String get harmonyFinance => 'Finance & payments';
+
+  @override
+  String get harmonyWork => 'Work & storage';
+
+  @override
+  String get harmonyGames => 'Games';
+
+  @override
+  String get harmonyTools => 'Tools & health';
+
+  @override
+  String get harmonySystemNow => 'System picker · Installed when selected';
+
+  @override
+  String get harmonySystemSaved =>
+      'Past system selection · Installation unknown';
+
+  @override
+  String get harmonyHdc => 'HDC · Installed at import';
+
+  @override
+  String get harmonySyncFailed =>
+      'HDC sync failed. The catalog was not changed.';
+
+  @override
+  String harmonySyncResult(int added, int changed, int removed, int invalid) {
+    return 'HDC sync complete. Added $added, changed $changed, removed $removed, disabled mappings $invalid.';
+  }
+
+  @override
+  String get harmonyUidConflict =>
+      'HDC · UID conflict. Mapping disabled. Sync again.';
+
+  @override
+  String get harmonyUidExpired =>
+      'HDC · UID unverified or expired. Sync again.';
+
+  @override
+  String get harmonyObserved => 'Connection history · Installation unknown';
+
+  @override
+  String get harmonyBuiltin => 'Built-in · Installation unknown';
+
+  @override
+  String get harmonyImported => 'File · Installation unknown';
+
+  @override
+  String get harmonyPasted => 'Pasted · Installation unknown';
+
+  @override
+  String get harmonySaved => 'Saved · Installation unknown';
+
+  @override
+  String get harmonyCommonHint =>
+      'Installation status is unknown. Search by name, pinyin or bundle name.';
+
+  @override
+  String get harmonyDirectoryUpdate => 'Update app catalog';
+
+  @override
+  String harmonyDirectoryVersion(int version, int count) {
+    return 'Catalog v$version · $count apps';
+  }
+
+  @override
+  String get harmonyDirectoryCurrent => 'The app catalog is up to date';
+
+  @override
+  String get harmonyDirectoryDone => 'App catalog updated';
+
+  @override
+  String get harmonyDirectoryFailed =>
+      'Update failed. Keeping the current catalog.';
+
+  @override
+  String get harmonyDirectoryOnline => 'Online catalog · Installation unknown';
+
+  @override
+  String get harmonySystemPicker => 'Choose installed apps';
+
+  @override
+  String get harmonySystemPickerHint =>
+      'Choose up to 50 at a time. Tap Save to apply the selection.';
+
+  @override
+  String get harmonyPickerFailed =>
+      'Cannot open the system picker. Import a file or use HDC.';
+
+  @override
+  String get harmonyLabelsFailed =>
+      'Could not save app names. Routing still uses bundle IDs.';
+
+  @override
+  String harmonyHiddenApps(int count) {
+    return 'The system withheld bundle names for $count UIDs. Import names from a file or enter them manually.';
+  }
+
+  @override
+  String get harmonyImportHint =>
+      'Receive a local catalog sent by HDC within 3 minutes, or select a UTF-8 file with one bundle ID per line (up to 512 KB).';
+
+  @override
+  String get harmonyDetectedHint =>
+      'From API 23, connections can be identified by UID. Import a local catalog if the system hides bundle IDs. Enable Always find process, use an app, then refresh.';
+
+  @override
+  String harmonyApplicationLimit(int count) {
+    return 'Select 1 to $count apps for this mode.';
+  }
+
+  @override
+  String get harmonyBundleNames => 'App bundle names';
+
+  @override
+  String get harmonyBundleHint =>
+      'Enter a HarmonyOS bundle name such as com.example.app. An empty list turns off access control.';
+
+  @override
+  String get harmonyProxyHint =>
+      'Check the default HTTP proxy and WLAN settings';
+
+  @override
+  String get harmonyProxyGuide =>
+      'To configure the proxy manually, enter the address and port above in the current WLAN proxy settings. Add excluded domains there if needed. Keep HMClash running and remove the manual proxy before stopping it.';
+
+  @override
+  String get harmonyCaSettings => 'CA certificates';
+
+  @override
+  String get harmonyCaHint =>
+      'View, install or remove certificates in system settings. This core does not support MITM.';
+
+  @override
+  String get harmonySettingsFailed =>
+      'Unable to open this page. Use system settings.';
+
+  @override
+  String harmonyRouteError(int count) {
+    return 'Check the VPN address families, CIDRs and route count (up to $count).';
+  }
+
+  @override
   String get harmonyVpnLimits =>
-      'This HarmonyOS build routes traffic through the VPN. System proxy, bypass domains and app bypass are unavailable. MTU is limited to 1500 bytes.';
+      'The VPN cannot change the system proxy or allow apps to bypass it. Maximum MTU is 1500 bytes.';
 
   @override
   String get bypassLocalWindowsOnly => 'Windows only: host names without a dot';

@@ -5,6 +5,8 @@ import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/harmony_catalog.dart';
+import 'package:fl_clash/plugins/harmony_catalog_sync.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter/widgets.dart';
@@ -22,10 +24,40 @@ class AndroidManager extends ConsumerStatefulWidget {
 
 class _AndroidContainerState extends ConsumerState<AndroidManager>
     with ServiceListener {
+  final _catalogSync = HarmonyCatalogSync();
+
   @override
   void initState() {
     super.initState();
     if (system.isHarmony) {
+      unawaited(harmonyCatalog.load());
+      ref.listenManual(initProvider, (_, ready) {
+        if (!ready || ref.read(safeModeProvider)) return;
+        _catalogSync.listen(
+          reload: () async => await service?.reloadHarmonyCatalog() ?? true,
+          report: (result, applied) {
+            if (!mounted) return;
+            final l = currentAppLocalizations;
+            if (result == null || !applied) {
+              dialogs.showBanner(
+                result == null
+                    ? l.harmonySyncFailed
+                    : l.vpnConfigChangeDetected,
+                level: BannerLevel.warning,
+              );
+              return;
+            }
+            dialogs.showBanner(
+              l.harmonySyncResult(
+                result.added,
+                result.changed,
+                result.removed,
+                result.invalid,
+              ),
+            );
+          },
+        );
+      }, fireImmediately: true);
       ref.listenManual(
         appVisibleProvider,
         (_, visible) => service?.setHarmonyVisible(visible),
@@ -72,6 +104,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
 
   @override
   void dispose() {
+    if (system.isHarmony) _catalogSync.dispose();
     debouncer.cancel(FunctionTag.reloadPackages);
     if (app?.onPackagesChanged == _reloadPackages) {
       app?.onPackagesChanged = null;

@@ -1,4 +1,5 @@
 """Make an isolated Flutter build input. Signing data stays in .build."""
+import argparse
 from pathlib import Path
 import hashlib
 import json
@@ -9,6 +10,18 @@ from prepare import BUILD, ROOT, prepare_ui
 from release import LOCK
 
 APP = BUILD / 'app'
+APP_PICKER_PERMISSION = 'ohos.permission.USE_FRAUD_APP_PICKER'
+
+
+def entry_manifest(source, app_picker):
+    data = json.loads(source)
+    permissions = data['module']['requestPermissions']
+    if any(p['name'] == APP_PICKER_PERMISSION for p in permissions):
+        raise ValueError('Keep the restricted picker out of the default manifest')
+    if not app_picker:
+        return source
+    permissions.append({'name': APP_PICKER_PERMISSION})
+    return (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode()
 
 
 def branded_locale(file):
@@ -43,7 +56,7 @@ def copy(source, dest):
         shutil.copy2(source, dest)
 
 
-def stage():
+def stage(*, app_picker=False):
     prepare_ui()
     inventory = BUILD / 'stage-files.json'
     previous = json.loads(inventory.read_text(encoding='utf8')) if inventory.exists() else {}
@@ -53,6 +66,14 @@ def stage():
                    'ohos']:
         for file in (ROOT / folder).rglob('*'):
             rel = file.relative_to(ROOT)
+            if rel.as_posix() == 'ohos/entry/src/main/module.json5':
+                dest = APP / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                data = entry_manifest(file.read_bytes(), app_picker)
+                if not dest.exists() or dest.read_bytes() != data:
+                    dest.write_bytes(data)
+                current[rel.as_posix()] = hashlib.sha256(data).hexdigest()
+                continue
             if rel.parent.as_posix() == 'arb' and file.suffix == '.arb':
                 dest = APP / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -114,4 +135,6 @@ def stage():
 
 
 if __name__ == '__main__':
-    stage()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--app-picker', action='store_true', help='Stage the restricted application picker for signing')
+    stage(app_picker=parser.parse_args().app_picker)

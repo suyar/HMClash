@@ -409,6 +409,7 @@ class MitmModuleView extends ConsumerWidget {
     final current = switch (true) {
       _ when system.isMacOS => 'mac',
       _ when system.isAndroid => 'android',
+      _ when system.isHarmony => 'ohos',
       _ when system.isWindows => 'windows',
       _ => 'linux',
     };

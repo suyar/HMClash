@@ -16,7 +16,11 @@ class _VpnPeer {
 
   HarmonyVpnStream open() => (
     bytes: input.stream,
-    write: (line) => requests.add((jsonDecode(line) as Map)['id'] as String),
+    write: (line) => requests.add(
+      line.startsWith('status ')
+          ? line.trim()
+          : (jsonDecode(line) as Map)['id'] as String,
+    ),
     close: () => unawaited(input.close()),
   );
 
@@ -31,6 +35,128 @@ class _VpnPeer {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('system network pages use explicit actions and no user data', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(HarmonyHost.channel, (call) async {
+      expect(call.arguments, isNull);
+      calls.add(call.method);
+      return call.method != 'openCaSettings';
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(HarmonyHost.channel, null),
+    );
+    expect(await HarmonyHost.httpProxyEnabled(), isTrue);
+    expect(calls, ['httpProxyEnabled']);
+    expect(await HarmonyHost.openNetworkSettings(certificates: false), isTrue);
+    expect(await HarmonyHost.openNetworkSettings(certificates: true), isFalse);
+    expect(calls, ['httpProxyEnabled', 'openWlanSettings', 'openCaSettings']);
+    messenger.setMockMethodCallHandler(HarmonyHost.channel, null);
+    expect(await HarmonyHost.httpProxyEnabled(), isNull);
+    expect(await HarmonyHost.openNetworkSettings(certificates: true), isFalse);
+  });
+
+  test(
+    'the extension supplies its start time and session bundle names',
+    () async {
+      final input = StreamController<Uint8List>();
+      final vpn = HarmonyVpn((_) {}, () {});
+      addTearDown(input.close);
+      addTearDown(vpn.detach);
+      expect((await vpn.applications()).names, isEmpty);
+      final started = DateTime.now()
+          .subtract(const Duration(minutes: 42))
+          .millisecondsSinceEpoch;
+      final joined = vpn.handshake((
+        bytes: input.stream,
+        write: (line) {
+          expect(line, 'apps\n');
+          input.add(
+            utf8.encode(
+              'apps {"Names":["org.example.a","org.example.b"],"Hidden":2}\n',
+            ),
+          );
+        },
+        close: () {},
+      ));
+      input.add(utf8.encode('ready $started\n'));
+      expect(await joined, isTrue);
+      expect(vpn.startedAt?.millisecondsSinceEpoch, started);
+      final apps = await vpn.applications();
+      expect(apps.names, ['org.example.a', 'org.example.b']);
+      expect(apps.hidden, 2);
+      vpn.detach();
+      expect(vpn.startedAt, isNull);
+      expect((await vpn.applications()).names, isEmpty);
+    },
+  );
+
+  test(
+    'the VPN reloads the private catalog without sending its contents',
+    () async {
+      final vpn = HarmonyVpn((_) {}, () {});
+      addTearDown(vpn.detach);
+      expect(await vpn.reloadCatalog(), isTrue);
+      final input = StreamController<Uint8List>();
+      addTearDown(input.close);
+      final ready = vpn.handshake((
+        bytes: input.stream,
+        write: (line) {
+          expect(line, 'catalog\n');
+          input.add(utf8.encode('catalog true\n'));
+        },
+        close: () {},
+      ));
+      input.add(utf8.encode('ready true\n'));
+      expect(await ready, isTrue);
+      expect(await vpn.reloadCatalog(), isTrue);
+    },
+  );
+
+  test('Harmony enforces the routing list limit of the device API', () {
+    expect(HarmonyVpn.applicationLimit(22), 64);
+    expect(HarmonyVpn.applicationLimit(23), 256);
+    expect(HarmonyVpn.applicationLimit(26), 256);
+  });
+
+  test(
+    'stop waits for the extension to release its interface before termination',
+    () async {
+      final input = StreamController<Uint8List>();
+      final order = <String>[];
+      final vpn = HarmonyVpn(
+        (_) {},
+        () => fail('unexpected revoke'),
+        reconnect: () => throw StateError('unexpected reconnect'),
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(HarmonyHost.channel, (call) async {
+        order.add(call.method);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(HarmonyHost.channel, null),
+      );
+      addTearDown(vpn.detach);
+      final attached = vpn.handshake((
+        bytes: input.stream,
+        write: (line) => order.add(line.trim()),
+        close: () {},
+      ));
+      input.add(utf8.encode('ready true\n'));
+      expect(await attached, isTrue);
+      final stopping = vpn.stop();
+      await Future<void>.delayed(Duration.zero);
+      expect(order, ['release']);
+      await input.close();
+      await stopping;
+      expect(order, ['release', 'stopVpn']);
+      expect(vpn.active, isFalse);
+    },
+  );
 
   group('Harmony VPN screen lock', () {
     const call = CoreMethodCall(id: '1', method: CoreMethod.coreInitialized);
@@ -78,6 +204,32 @@ void main() {
         expect(stops, 0);
       },
     );
+
+    for (final disable in [false, true]) {
+      test(
+        'reconnect replays the latest notification choice (disable=$disable)',
+        () async {
+          await first.join(vpn);
+          const status = ['Running', 'Stop', 'session', 'false'];
+          vpn.configureStatus(status);
+          final message = 'status ${jsonEncode(status)}';
+          expect(first.requests, [message]);
+          vpn.setVisible(false);
+          await first.input.close();
+          if (disable) vpn.configureStatus(const []);
+          vpn.setVisible(true);
+          next.send('ready true');
+          await Future<void>.delayed(Duration.zero);
+          expect(next.requests, [disable ? 'status []' : message]);
+          vpn.detach();
+          final fresh = _VpnPeer();
+          await fresh.join(vpn);
+          expect(fresh.requests, isEmpty);
+          vpn.detach();
+          await fresh.input.close();
+        },
+      );
+    }
 
     test('a healthy connection keeps its event stream after wake', () async {
       await first.join(vpn);
@@ -304,6 +456,67 @@ void main() {
     );
   });
 
+  test('routes must fit the active IP families and device limits', () {
+    const options = VpnOptions(
+      enable: true,
+      port: 7890,
+      ipv6: false,
+      dnsHijacking: false,
+      accessControlProps: AccessControlProps(),
+      allowBypass: false,
+      systemProxy: false,
+      bypassDomain: [],
+      stack: 'mips',
+    );
+    bool valid(List<String> routes, {bool ipv6 = false, int api = 22}) =>
+        HarmonyVpn.validRoutes(
+          options.copyWith(routeAddress: routes, ipv6: ipv6),
+          api,
+        );
+    expect(valid([]), isTrue);
+    expect(valid(['::/0']), isFalse);
+    expect(valid(['::/0'], ipv6: true), isTrue);
+    expect(valid(['::/0', '0.0.0.0/0']), isTrue);
+    expect(valid(['10.0.0.1/33']), isFalse);
+    expect(valid(['fd00::/129'], ipv6: true), isFalse);
+    expect(valid(['10.0.0.1/']), isFalse);
+    final routes = List.filled(1024, '10.0.0.1/32');
+    expect(valid([...routes, '::/0']), isTrue);
+    expect(valid([...routes, '::/0'], ipv6: true), isFalse);
+    expect(valid([...routes, '::/0'], ipv6: true, api: 23), isTrue);
+    expect(valid(List.filled(10001, '10.0.0.1/32'), api: 23), isFalse);
+  });
+
+  test('split routes keep only the missing tunnel DNS hosts', () async {
+    const options = VpnOptions(
+      enable: true,
+      port: 7890,
+      ipv6: true,
+      dnsHijacking: false,
+      accessControlProps: AccessControlProps(),
+      allowBypass: false,
+      systemProxy: false,
+      bypassDomain: [],
+      stack: 'mips',
+    );
+    expect(await HarmonyVpn.tunnelRoutes(options), isEmpty);
+    final split = await const Tun().vpnRouteAddress(bypassPrivateRoute: true);
+    final routed = options.copyWith(routeAddress: split);
+    expect(await HarmonyVpn.tunnelRoutes(routed), [
+      ...split,
+      'fdfe:dcba:9876::2/128',
+    ]);
+    final v4 = await HarmonyVpn.tunnelRoutes(routed.copyWith(ipv6: false));
+    expect(v4, split.where((value) => !value.contains(':')));
+    final limited = options.copyWith(routeAddress: ['192.0.2.0/24', '::/0']);
+    expect(await HarmonyVpn.tunnelRoutes(limited), [
+      '192.0.2.0/24',
+      '::/0',
+      '198.18.0.2/32',
+    ]);
+    expect(limited.routeAddress, hasLength(2));
+  });
+
   test('system resolvers use distinct mobile Core socket addresses', () {
     expect(
       harmonyDnsServers([
@@ -313,6 +526,14 @@ void main() {
         'not-an-address',
         '127.0.0.1',
         '::1',
+        '0.0.0.0',
+        '::',
+        '::ffff:192.0.2.1',
+        '::ffff:198.18.0.2',
+        '198.18.0.2',
+        'fdfe:dcba:9876::2',
+        'ff02::1',
+        '255.255.255.255',
       ]),
       '192.0.2.1:53,[2001:db8::53]:53',
     );

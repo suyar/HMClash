@@ -3,7 +3,9 @@ name: harmony-release
 description: Use when porting, comparing or validating an upstream FlClash release for HMClash on HarmonyOS, including real-device regression checks and release upgrades.
 ---
 
-Read AGENTS.md, harmony/PLAN.md and harmony/release.json. Keep the upstream Git tag and both gitlinks intact. Use the original FlClash sources, Huawei SDK declarations and actual hardware. Exclude other app ports and neighboring checkouts as references.
+Read AGENTS.md, harmony/RELEASE.md, harmony/COMPATIBILITY.md, harmony/PLAN.md and harmony/release.json. Keep upstream tags immutable and match each gitlink to the selected upstream tree. Use the original FlClash sources, Huawei SDK declarations and actual hardware. Exclude other app ports and neighboring checkouts as references.
+
+Choose the release path before merging. For a same-version revision, preserve the baseline, version name and version code. Increment the numeric revision in releaseTag, update the README links and skip the upstream merge. For an upgrade, follow the tag verification and merge steps in harmony/RELEASE.md. Check for renamed or removed submodules and asset paths before updating the overlays. Never advance the baseline just because compare found a newer tag.
 
 Run `python harmony/release.py verify`, `index` and `compare` from the repository root. The index reads every pinned blob. Use its platform and interaction line numbers as leads. Track manual review and device evidence separately. Compare uses the upstream latest stable release and writes .build/upstream.diffstat without merging or advancing the baseline.
 
@@ -17,4 +19,6 @@ Check .build/review.csv for changed or removed source paths. Record reviewed sou
 
 For changes to profile merging, geo resources or core loaders, follow the database regression procedure in harmony/PLAN.md. Check both loader error formats and partial subscription URLs. Use the signed `--geo-test` build in an isolated sandbox and restore the regular development HAP afterwards.
 
-Verify each affected route and transition on hardware with isolated fixtures. Check hot and cold launch, data persistence, permission refusal, network changes, service revoke, rapid start/stop, orientation and fold changes. Keep device identifiers, secrets, profiles and screenshots containing private information out of Git. Record unresolved differences, exact test outcomes and the active version in harmony/VALIDATION.md before advancing a release. Do not publish from this workflow.
+Verify each affected route and transition on hardware with isolated fixtures. Check hot and cold launch, data persistence, permission refusal, network changes, service revoke, rapid start/stop, orientation and fold changes. Keep device identifiers, secrets, profiles and screenshots containing private information out of Git. Record unresolved differences, exact test outcomes and the active version in harmony/VALIDATION.md before advancing a release. Update the compatibility matrix when the public build differs from a signed test build.
+
+This skill alone grants no publication authority. For an explicitly requested publication, follow harmony/RELEASE.md, target suyar/HMClash explicitly, and review the staged snapshot and unpacked public HAP separately. Keep local signatures and restricted test builds private. Verify the remote tag, Latest and asset digests after publication.

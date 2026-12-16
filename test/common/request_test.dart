@@ -244,6 +244,65 @@ void main() {
 
     const api = 'api.github.com/repos/$repository/releases';
     const feed = 'github.com/$repository/releases.atom';
+    const hmApi = 'api.github.com/repos/suyar/HMClash/releases';
+    const hmTag = 'hmclash/v0.9.5+2-resume';
+    const hmList = [
+      {'tag_name': 'v1.2.0', 'draft': false},
+      {'tag_name': 'hmclash/v1.0.0', 'draft': true},
+      {'tag_name': hmTag, 'draft': false},
+      {'tag_name': 'hmclash/v0.9.6-pre.1', 'draft': false, 'prerelease': true},
+    ];
+
+    test('Harmony stable checks HMClash and retains the full tag', () async {
+      final client = Request(harmony: true)
+        ..dio.httpClientAdapter = _UrlAdapter({
+          '$hmApi/latest': () => json({'tag_name': hmTag}),
+        });
+      expect(
+        (await client.newestRelease(UpdateChannel.stable))['tag_name'],
+        hmTag,
+      );
+    });
+
+    test(
+      'Harmony channels filter drafts and unrelated upstream releases',
+      () async {
+        final client = Request(harmony: true)
+          ..dio.httpClientAdapter = _UrlAdapter({
+            '$hmApi/latest': () => json(hmList.first),
+            hmApi: () => json(hmList),
+          });
+        expect(
+          (await client.newestRelease(UpdateChannel.stable))['tag_name'],
+          hmTag,
+        );
+        expect(
+          (await client.newestRelease(UpdateChannel.pre))['tag_name'],
+          'hmclash/v0.9.6-pre.1',
+        );
+      },
+    );
+
+    test('Harmony redirects and feeds preserve slashes and plus signs', () async {
+      const url =
+          'https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5%2B2-resume';
+      final client = Request(harmony: true)
+        ..dio.httpClientAdapter = _UrlAdapter({
+          'github.com/suyar/HMClash/releases/latest': () =>
+              ResponseBody.fromString(
+                '',
+                302,
+                headers: {
+                  HttpHeaders.locationHeader: [url],
+                },
+              ),
+          'github.com/suyar/HMClash/releases.atom': () =>
+              ResponseBody.fromString('<feed><link href="$url"/></feed>', 200),
+        });
+      for (final channel in UpdateChannel.values) {
+        expect((await client.newestRelease(channel))['tag_name'], hmTag);
+      }
+    });
 
     test('stable reads only the latest release', () async {
       final request = requestAnswering({

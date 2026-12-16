@@ -19,6 +19,8 @@ def git(*args, repo=ROOT):
 
 def verify():
     tag = LOCK['tag']
+    if not re.fullmatch(r'hmclash/' + re.escape(tag) + r'(?:\+\d+(?:-[a-zA-Z0-9.-]+)?)?', LOCK['releaseTag']):
+        raise ValueError('HMClash releaseTag does not match the FlClash baseline')
     if git('rev-parse', f'refs/tags/{tag}^{{commit}}').decode().strip() != LOCK['commit']:
         raise ValueError('FlClash tag changed')
     for path, commit in LOCK['submodules'].items():

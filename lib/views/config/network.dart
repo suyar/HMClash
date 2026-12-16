@@ -5,9 +5,11 @@ import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/harmony.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
+import 'package:fl_clash/views/harmony_access.dart';
 import 'package:fl_clash/views/config/override.dart';
 import 'package:fl_clash/views/config/tun.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -516,6 +518,51 @@ List<Widget> networkOptionsItems({
   ];
 }
 
+class HarmonyNetworkItem extends ConsumerWidget {
+  const HarmonyNetworkItem({super.key, this.certificates = false});
+
+  final bool certificates;
+
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    final l = context.appLocalizations;
+    if (!certificates) {
+      final enabled = await HarmonyHost.httpProxyEnabled();
+      if (!context.mounted) return;
+      final port = ref.read(patchClashConfigProvider).mixedPort;
+      final status = switch (enabled) {
+        null => l.unknown,
+        true => l.enabled,
+        false => l.disabled,
+      };
+      final ok = await dialogs.showMessage(
+        title: l.systemProxy,
+        message: TextSpan(
+          text:
+              '${l.status} · $status\n${l.mixedPort} · 127.0.0.1:$port\n\n${l.harmonyProxyGuide}',
+        ),
+        confirmText: l.openSettings,
+      );
+      if (ok != true || !context.mounted) return;
+    }
+    final opened = await HarmonyHost.openNetworkSettings(
+      certificates: certificates,
+    );
+    if (!opened && context.mounted) {
+      dialogs.showBanner(l.harmonySettingsFailed, level: BannerLevel.warning);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    return ListItem(
+      title: Text(certificates ? l.harmonyCaSettings : l.systemProxy),
+      subtitle: Text(certificates ? l.harmonyCaHint : l.harmonyProxyHint),
+      onTap: () => _open(context, ref),
+    );
+  }
+}
+
 class VpnSections extends ConsumerWidget {
   const VpnSections({super.key});
 
@@ -527,15 +574,29 @@ class VpnSections extends ConsumerWidget {
     );
     return Column(
       children: [
-        generateSection(items: const [VPNItem()]),
+        generateSection(
+          items: [
+            const VPNItem(),
+            if (system.isHarmony)
+              ListItem.open(
+                title: Text(appLocalizations.harmonyAppProxy),
+                widget: const HarmonyAccessView(),
+              ),
+          ],
+        ),
         generateSection(
           title: 'VPN',
-          items: const [
-            VpnSystemProxyItem(),
-            BypassDomainItem(),
-            AllowBypassItem(),
-            Ipv6Item(),
-            DNSHijackingItem(),
+          items: [
+            if (system.isHarmony) ...const [
+              HarmonyNetworkItem(),
+              HarmonyNetworkItem(certificates: true),
+            ] else ...const [
+              VpnSystemProxyItem(),
+              BypassDomainItem(),
+              AllowBypassItem(),
+            ],
+            const Ipv6Item(),
+            const DNSHijackingItem(),
           ],
           footer: system.isHarmony
               ? appLocalizations.harmonyVpnLimits

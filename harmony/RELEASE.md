@@ -1,0 +1,92 @@
+# 上游合并与鸿蒙发布
+
+维护入口为项目技能 [harmony-release](../.agents/skills/harmony-release/SKILL.md)。每次发布先确定是升级上游还是修订同一基线。下面的命令从仓库根目录在 PowerShell 执行，开发环境见[从源码构建](../README_zh_CN.md#从源码构建)。
+
+| 对象 | 维护约定 |
+| --- | --- |
+| `origin/ohos` | HMClash 默认分支，也是唯一的鸿蒙发布来源。保留原有提交和合并历史。 |
+| `upstream` | 仅从 `concord-net/FlClash` 获取已经核对的正式标签 `vX.Y.Z`。 |
+| `main`、`app-catalog` | 前者跟踪上游主分支，后者独立更新公开目录。发版不改动这两个分支。 |
+| [release.json](release.json) | 固定上游标签、提交、依赖、工具链、资源哈希、包名、构建号和鸿蒙发布标签。 |
+| `hmclash/vX.Y.Z[+N]` | 首次发布可省略修订号。相同基线再发布时递增数字 N，保留旧标签和旧附件。应用检查更新会比较写入包中的 `releaseTag`。 |
+
+## 1. 确认起点
+
+先保存并单独审查未提交的开发改动。合并上游时从干净且与远端同步的 `ohos` 开始。检查两个远端地址，避免向上游发布。
+
+```powershell
+git remote -v
+git status --short
+git switch ohos
+git pull --ff-only origin ohos
+git submodule status --recursive
+python harmony/release.py verify
+python harmony/release.py index
+python harmony/release.py compare
+gh release list -R suyar/HMClash --limit 10
+```
+
+逐条检查退出码。比较命令只抓取最新正式版到 `refs/harmony/releases/`，记录目标提交和 `.build/upstream.diffstat`。保留升级前索引供对照。索引读取上游所有文件，人工复核结论另记在 [reviews.json](reviews.json)。不要把已索引计作已读或真机通过。
+
+**同版本修订**直接进入第 3 步。保持上游标签、提交、应用版本和构建号不变。以 `hmclash/v0.9.5+2-resume` 到 `hmclash/v0.9.5+3` 为例，数字修订号从 2 递增到 3。不要移动已有标签或覆盖旧附件。
+
+## 2. 仅在升级时合并正式标签
+
+把比较输出中的正式标签和完整提交填入下方变量。若选定的正式版并非最新，先单独核对该版本的官方 Release 和标签提交，再以对应提交重做差异审查。
+
+```powershell
+$tag = 'vX.Y.Z'
+$expected = '<比较结果中的完整提交>'
+git fetch --no-tags upstream "refs/tags/${tag}:refs/tags/${tag}"
+if ($LASTEXITCODE -ne 0) { throw 'Fetch failed' }
+$commit = git rev-parse --verify "refs/tags/$tag^{commit}"
+if ($LASTEXITCODE -ne 0 -or $commit -ne $expected) { throw 'Unexpected upstream commit' }
+git diff --stat HEAD...$commit
+git merge --no-ff --no-commit "refs/tags/$tag"
+```
+
+出现冲突时逐项核对两边语义，禁止整体覆盖一侧。要放弃未完成的合并，可在确认起点干净后执行 `git merge --abort`。解决冲突后先检查 `.gitmodules`、上游 gitlink 和实际依赖布局，再同步并初始化子模块。若上游迁移或删除内核、证书资源、子模块或构建入口，应先调整工具和测试，禁止直接沿用旧路径或跳过校验。
+
+| 检查范围 | 合并时核对 |
+| --- | --- |
+| Flutter、Dart、Prism | SDK 约束、平台分支、主题和导航、七种语言、生成代码、构建钩子。仅在构建副本应用覆盖。 |
+| 内核和原生接口 | Go 版本、协议和字段、TLS、Rust ABI、N-API、系统 VPN 描述符、DNS、进程规则、扩展生命周期。检查 prepare.py 的每个替换点。 |
+| 持久化和资源 | 从上一个公开版本验证配置和数据库迁移、订阅校验、四库来源、备份恢复。确认敏感数据留在沙箱。 |
+| 鸿蒙入口 | 以[适配矩阵](COMPATIBILITY.md)为准核对权限、普通包降级路径、选择器、桌面操作、应用内更新和分应用代理。 |
+
+## 3. 对齐版本并回归
+
+升级时让 `pubspec.yaml`、`ohos/AppScope/app.json5`、锁文件的版本与上游一致。核对 `releaseTag` 和中英文 README 的发布链接、克隆命令、工具链。检查 `.build/review.csv` 中的 changed、removed 和新增入口，按实际复核更新哈希和未决事项。将改动加入暂存区，检查 `git diff --cached --submodule=log`。升级时保留双亲合并提交，修订使用常规提交。
+
+```powershell
+python harmony/release.py verify
+python harmony/release.py index
+python harmony/test_release.py
+python harmony/test_apps.py
+python harmony/test_process.py
+python harmony/test_host.py
+```
+
+按[回归计划](PLAN.md)运行受影响的专项和真机用例。记录设备 API、签名类别、成功和失败、跳过原因、最终恢复状态。区分首次失败与独立重跑，对照基线的文件、用例和失败原因。新增鸿蒙失败、无法解释的相关回归、基线不符或隐私风险未排除时暂停发布。历史失败和未实测项写入 [VALIDATION.md](VALIDATION.md) 和发布说明。
+
+## 4. 审查和构建
+
+1. 检查 `git status --short --untracked-files=all`、`git diff --cached --name-status`、`git diff --cached --check` 和实际暂存内容。只加入确认需要的文件。检查签名、私钥、凭据、设备标识、个人路径、订阅、节点、Wi-Fi 名称、本机应用目录、日志、截图和临时测试文件。核对 Git 作者及标签邮箱可公开。
+2. 提交后在 `ohos` 核对干净状态、`git merge-base --is-ancestor <上游提交> HEAD`、`git ls-tree HEAD` 下的各个 gitlink 和锁文件。确认应用及依赖输入与审查快照一致。只从该提交和固定依赖构建。使用不含个人标识的干净构建目录，避免复用 DevEco 签名配置。
+3. 执行 `python harmony/build.py --release`，完整重建原生库。公开包不附带 `--signed`、`--app-picker` 或测试参数。检查未签名 HAP 的包名、版本、修订标签、ARM64 动态库、四库哈希、权限、调试标志、探针及压缩包内部的敏感字符串。签名真机包仅在本地使用。
+4. 给公开附件名加上修订号。用 `Get-FileHash -Algorithm SHA256` 计算最终文件哈希，生成 UTF-8 无 BOM 的 `SHA256SUMS`，每行写小写摘要、两个空格和文件名。只上传未签名 HAP 和校验文件。
+
+## 5. 发布与复核
+
+取得发布授权后，显式指定目标仓库。先检查远端没有同名标签，当前提交与验证记录相符。将签名要求、变化、限制、回归结果和哈希写入本地发布说明。
+
+```powershell
+$repo = 'suyar/HMClash'
+$release = (Get-Content harmony/release.json -Raw | ConvertFrom-Json).releaseTag
+git tag -a $release -m "HMClash $release" HEAD
+git push --atomic origin refs/heads/ohos "refs/tags/$release"
+gh release create $release -R $repo --verify-tag --draft --title "HMClash $release" --notes-file $notes $hap $checksums
+gh release view $release -R $repo --json tagName,isDraft,assets
+```
+
+`$notes`、`$hap` 和 `$checksums` 使用已复核的本地文件。逐项成功后再执行 `gh release edit $release -R $repo --draft=false --latest`。复查远端分支、标签解引用和已验证提交相同，Latest 指向新版本，附件名称、大小、SHA-256 一致。失败时保留可用的旧版，修复后按新修订发布，避免重写公共历史。

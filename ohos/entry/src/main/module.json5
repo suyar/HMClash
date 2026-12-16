@@ -3,6 +3,7 @@
   "module": {
     "name": "entry",
     "type": "entry",
+    "srcEntry": "./ets/RecoveryStage.ets",
     "description": "$string:module_desc",
     "mainElement": "EntryAbility",
     "deviceTypes": [
@@ -21,6 +22,9 @@
         "startWindowIcon": "$media:foreground",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
+        "metadata": [
+          { "name": "ohos.ability.shortcuts", "resource": "$profile:shortcuts" }
+        ],
         "skills": [
           {
             "entities": [
@@ -52,7 +56,10 @@
     ],
     "requestPermissions": [
       {"name" :  "ohos.permission.INTERNET"},
-      {"name" :  "ohos.permission.GET_NETWORK_INFO"}
+      {"name" :  "ohos.permission.GET_NETWORK_INFO"},
+      {"name" :  "ohos.permission.ACCESS_CERT_MANAGER"},
+      {"name" :  "ohos.permission.GET_WIFI_INFO"},
+      {"name" :  "ohos.permission.GET_BUNDLE_INFO"}
     ]
   }
 }

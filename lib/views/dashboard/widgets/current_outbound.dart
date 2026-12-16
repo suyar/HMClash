@@ -89,6 +89,9 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final colors = DashboardColors.of(context);
+    final besideButton = EdgeInsetsDirectional.only(
+      end: metrics.buttonSlot + metrics.gap,
+    );
     final (chipLabel, chipTone) = suspended
         ? (appLocalizations.suspended, DashboardChipTone.warn)
         : isStart
@@ -154,50 +157,60 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
           ),
           Padding(
             padding: metrics.padding,
-            child: Row(
-              spacing: metrics.gap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DashboardCardHeader(
-                        glyph: AppGlyphs.status,
-                        title: appLocalizations.status,
-                        leading: [
-                          DashboardChip(
-                            label: chipLabel,
-                            tone: chipTone,
-                            dot: isStart,
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: metrics.ipTop),
-                      _ExitRow(
-                        info: ipInfo,
-                        failed: failed,
-                        loading: loading,
-                        checking: phase == ProbePhase.probing || qualityLoading,
-                        onRefresh: () => _refresh(ipInfo?.ip),
-                        quality: quality,
-                        active: isStart,
-                        metrics: metrics,
-                        large: !density.isDesktop,
-                      ),
-                      if (density.isDesktop)
-                        const Spacer()
-                      else
-                        const SizedBox(height: 16),
-                      _Cells(
-                        quality: quality,
-                        loading: loading,
-                        active: isStart && !suspended,
-                        gap: metrics.cellGap,
+                Padding(
+                  padding: density.isDesktop ? besideButton : EdgeInsets.zero,
+                  child: DashboardCardHeader(
+                    glyph: AppGlyphs.status,
+                    title: appLocalizations.status,
+                    leading: [
+                      DashboardChip(
+                        label: chipLabel,
+                        tone: chipTone,
+                        dot: isStart,
                       ),
                     ],
                   ),
                 ),
-                SizedBox(
+                SizedBox(height: metrics.ipTop),
+                Padding(
+                  padding: besideButton,
+                  child: _ExitRow(
+                    info: ipInfo,
+                    failed: failed,
+                    loading: loading,
+                    checking: phase == ProbePhase.probing || qualityLoading,
+                    onRefresh: () => _refresh(ipInfo?.ip),
+                    quality: quality,
+                    active: isStart,
+                    metrics: metrics,
+                    large: !density.isDesktop,
+                  ),
+                ),
+                if (density.isDesktop)
+                  const Spacer()
+                else
+                  const SizedBox(height: 16),
+                Padding(
+                  padding: besideButton,
+                  child: _Cells(
+                    quality: quality,
+                    loading: loading,
+                    active: isStart && !suspended,
+                    gap: metrics.cellGap,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned.fill(
+            child: Padding(
+              padding: metrics.padding,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: SizedBox(
                   width: metrics.buttonSlot,
                   child: Center(
                     child: _StartToggle(
@@ -208,7 +221,7 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ],
