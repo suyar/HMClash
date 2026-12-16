@@ -104,6 +104,7 @@ void main() {
     test('a failed update keeps the previous file and drops staging', () async {
       final profile = Profile.normal(label: 'existing');
       final saved = await profile.file;
+      await saved.parent.create(recursive: true);
       await saved.writeAsString('rules: []');
       for (final throws in [false, true]) {
         late File staged;

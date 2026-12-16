@@ -15,7 +15,7 @@ An open-source proxy client for HarmonyOS, built on [FlClash](https://github.com
 ## Project status
 
 HMClash is in development. This branch targets **ARM64 phones** and uses [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6) as its baseline.
-The [HMClash v0.9.5 revision 3](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+3) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. System VPN support is experimental and requires API 22 or later.
+[HMClash v0.9.6](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.6) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. Back up your data before upgrading from 0.9.5. The database migrates from version 26 to 27. System VPN support is experimental and requires API 22 or later.
 
 The `com.follow.hmclash` build has passed launch and core response checks on a Huawei Mate X5 running HarmonyOS 7.0 (API 26).
 See the [validation log](harmony/VALIDATION.md) for the current build’s test results and open cases.
@@ -90,7 +90,7 @@ git -c "url.https://github.com/.insteadOf=git@github.com:" submodule update --in
 python harmony/release.py verify
 ```
 
-Continue when you see `Verified v0.9.6`. If the tag is missing, run `git fetch origin tag v0.9.6` and repeat verification.
+Continue when you see `Verified v0.9.6`. If the tag is missing, run `git fetch --no-tags https://github.com/concord-net/FlClash.git tag v0.9.6` and repeat verification.
 
 ### 3. Build an unsigned HAP
 

@@ -209,11 +209,13 @@ extension ProfileExtension on Profile {
     required ValidateConfig validate,
     bool Function()? accept,
   }) async {
-    final target = await file;
-    await target.parent.create(recursive: true);
+    final harmonyTarget = system.isHarmony ? await file : null;
+    if (harmonyTarget != null) {
+      await harmonyTarget.parent.create(recursive: true);
+    }
     final tempFile = File(
-      system.isHarmony
-          ? '${target.path}.$uniqueId.tmp'
+      harmonyTarget != null
+          ? '${harmonyTarget.path}.$uniqueId.tmp'
           : await appPath.coreTempFilePath,
     );
     try {
@@ -221,11 +223,12 @@ extension ProfileExtension on Profile {
       if (await validate(tempFile.path, ageSecretKey) case final issue?) {
         throw MessageException(issue);
       }
+      final target = harmonyTarget ?? await file;
+      if (harmonyTarget == null) await target.parent.create(recursive: true);
       if (accept?.call() == false) return null;
-      if (system.isHarmony) {
+      if (harmonyTarget != null) {
         await tempFile.rename(target.path);
       } else {
-        await target.parent.create(recursive: true);
         await tempFile.copy(target.path);
       }
       return copyWith(lastUpdateDate: DateTime.now());

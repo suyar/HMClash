@@ -15,7 +15,7 @@
 ## 项目进展
 
 HMClash 目前处于开发阶段，面向 **ARM64 鸿蒙手机**，上游基线为 [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6)。
-[HMClash v0.9.5 修订版 3 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.5+3)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。系统 VPN 为实验性功能，要求 API 22 或更高版本。
+[HMClash v0.9.6 发布页](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.6)提供源码和 **ARM64 未签名 HAP**。安装前需为设备签名。从 0.9.5 升级时，数据库将从 26 迁移到 27，请先备份。系统 VPN 为实验性功能，要求 API 22 或更高版本。
 
 `com.follow.hmclash` 已在华为 Mate X5（HarmonyOS 7.0，API 26）上通过启动和核心响应检查。
 当前版本的测试结果与待验证项见[真机验证记录](harmony/VALIDATION.md)。
@@ -90,7 +90,7 @@ git -c "url.https://github.com/.insteadOf=git@github.com:" submodule update --in
 python harmony/release.py verify
 ```
 
-看到 `Verified v0.9.6` 后继续。若本地缺少标签，先执行 `git fetch origin tag v0.9.6` 再重新校验。
+看到 `Verified v0.9.6` 后继续。若本地缺少标签，先执行 `git fetch --no-tags https://github.com/concord-net/FlClash.git tag v0.9.6` 再重新校验。
 
 ### 3. 构建未签名 HAP
 
