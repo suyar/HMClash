@@ -5,6 +5,25 @@ from pathlib import Path
 
 TARGET = 'aarch64-unknown-linux-ohos'
 
+
+def dns_handoff(source):
+    # The UI and VPN engines run in different processes and cannot share dns.listen.
+    start = '        self.set_running(true);\n        if let Some(applied) = state.as_ref() {'
+    stop = '        self.set_running(false);\n        self.listeners.stop_all(&self.own).await;'
+    if source.count(start) != 1 or source.count(stop) != 1:
+        raise ValueError('Review Concord DNS listener handoff')
+    return source.replace(start, start + """
+            if let Some(runtime) = self.runtime() {
+                self.sync_dns_server(applied, &runtime).await;
+            }""").replace(stop, stop + """
+        if std::env::var_os("HM_VPN_CORE").is_none() {
+            if let Some(stopped) = self.dns_server.lock().await.take() {
+                stopped.stop().await;
+            }
+            self.faults.set_dns(None);
+        }""")
+
+
 def rust_env(native):
     llvm = native / 'llvm/bin'
     clang = llvm / 'clang.exe'
@@ -64,6 +83,10 @@ def prepare_concord(root):
     data = data.replace(guard, '#[cfg(all(target_os = "linux", not(target_env = "ohos")))]')
     if (dest / epoll).read_text('utf8') != data:
         (dest / epoll).write_text(data, encoding='utf8', newline='\n')
+    reconcile = Path('crates/engine/src/engine/reconcile.rs')
+    data = dns_handoff((source / reconcile).read_text('utf8'))
+    if (dest / reconcile).read_text('utf8') != data:
+        (dest / reconcile).write_text(data, encoding='utf8', newline='\n')
     geo = Path('crates/rules/src/geo/mod.rs')
     data = (source / geo).read_text('utf8')
     missing = 'GeoError::Missing { .. } | GeoError::Load(_) | GeoError::DecodeSite { .. } => None,'

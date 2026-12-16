@@ -129,6 +129,7 @@ type response struct {
 type control struct {
 	*session
 	sequence      int
+	watching      bool
 	networkID     atomic.Int64
 	replies       chan response
 	rates         [2]atomic.Pointer[string]
@@ -249,14 +250,11 @@ func updateNetwork(addresses string, changed bool) {
 	}
 }
 
-func startEngine(owner *protectedProcess, fd *int, opts tunnelOptions) bool {
+func startEngine(owner *protectedProcess, opts tunnelOptions) bool {
 	if !startConcord() {
 		return false
 	}
 	currentOwner.Store(owner)
-	if C.setHost() != 0 {
-		return false
-	}
 	c := &control{replies: make(chan response, 4)}
 	c.session = openSession(c.receive)
 	if c.session == nil {
@@ -270,14 +268,21 @@ func startEngine(owner *protectedProcess, fd *int, opts tunnelOptions) bool {
 		{"core.hello", object{"protocol": object{"min": 1, "max": 1}, "client": object{"name": "hmclash", "version": "1"}}},
 		{"core.init", object{"home": opts.Home, "sdkInt": opts.Version}},
 		{"network.update", network(opts.Resolvers, false)},
-		{"config.apply", opts.Setup},
-		{"engine.start", object{}},
 	}
 	for _, step := range steps {
 		if _, ok := c.call(step.method, step.params); !ok || phase.Load() != 1 {
 			return false
 		}
 	}
+	return true
+}
+
+func mountTunnel(c *control, fd *int, opts tunnelOptions) bool {
+	if opts.PhysicalNet <= 0 || C.setHost() != 0 {
+		return false
+	}
+	physicalNet.Store(int32(opts.PhysicalNet))
+	updateNetwork(opts.Resolvers, true)
 	var options struct {
 		Mtu        int
 		Controller string `json:"congestion-controller"`
@@ -297,6 +302,9 @@ func startEngine(owner *protectedProcess, fd *int, opts tunnelOptions) bool {
 	if _, ok := c.call("tun.start", tun); !ok {
 		return false
 	}
+	if c.watching {
+		return true
+	}
 	if opts.TrafficTest {
 		r, ok := c.call("log.watch", object{"level": "info", "credit": 4})
 		var stream struct{ Sub int }
@@ -305,6 +313,7 @@ func startEngine(owner *protectedProcess, fd *int, opts tunnelOptions) bool {
 		}
 		c.subscriptions.Store(stream.Sub, "probe")
 	}
+	c.watching = true
 	for i := range c.rates {
 		r, ok := c.call("traffic.watch", object{"intervalMs": 1000, "onlyProxy": i == 1, "changesOnly": true, "credit": 4})
 		var stream struct {
@@ -319,9 +328,19 @@ func startEngine(owner *protectedProcess, fd *int, opts tunnelOptions) bool {
 	return true
 }
 
+func unmountTunnel(c *control) bool {
+	_, ok := c.call("tun.stop", object{})
+	if ok {
+		C.concord_set_platform_host(nil)
+	}
+	return ok
+}
+
 func stopEngine() {
 	if c := engine.Swap(nil); c != nil {
-		c.call("tun.stop", object{})
+		if tunnelSince.Load() > 0 {
+			unmountTunnel(c)
+		}
 		c.call("engine.stop", object{})
 		closeSession(c.session)
 	}

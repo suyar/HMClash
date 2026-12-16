@@ -1,12 +1,27 @@
 import json
 import unittest
 
+from concord_build import dns_handoff
 from release import LOCK, ROOT, review_queue
 from stage import APP_PICKER_PERMISSION, branded_locale, entry_manifest
 from traffic import verify_trial
 
 
 class ReviewTest(unittest.TestCase):
+    def test_dns_handoff_follows_engine_lifecycle(self):
+        source = (ROOT / 'concord/crates/engine/src/engine/reconcile.rs').read_text('utf8')
+        patched = dns_handoff(source)
+        start = patched.split('async fn start_admitted(', 1)[1].split('pub async fn stop_listeners(', 1)[0]
+        stop = patched.split('async fn stop_admitted(', 1)[1].split('pub(super) fn start_ntp(', 1)[0]
+        self.assertLess(start.index('self.sync_dns_server(applied, &runtime).await;'),
+                        start.index('self.reconcile_listeners(applied).await;'))
+        self.assertIn('if std::env::var_os("HM_VPN_CORE").is_none()', stop)
+        self.assertIn('self.dns_server.lock().await.take()', stop)
+        self.assertLess(stop.index('stopped.stop().await;'), stop.index('self.faults.set_dns(None);'))
+        self.assertLess(stop.index('self.faults.set_dns(None);'), stop.index('self.lifecycle_changed();'))
+        with self.assertRaises(ValueError):
+            dns_handoff(source.replace('self.set_running(false);', ''))
+
     def test_picker_permission_is_opt_in(self):
         source = (ROOT / 'ohos/entry/src/main/module.json5').read_bytes()
         enabled = json.loads(entry_manifest(source, True))
@@ -99,6 +114,13 @@ class TrafficTest(unittest.TestCase):
     def test_both_routes(self):
         verify_trial(self.trial('DIRECT', 'HTTP 200'), 'DIRECT')
         verify_trial(self.trial('REJECT', 'TLS interrupted'), 'REJECT')
+
+    def test_persistent_host(self):
+        log = self.trial('DIRECT', 'HTTP 200').replace('extension created', 'interface created')
+        log = log.replace('extension destroyed', 'interface released')
+        verify_trial(log, 'DIRECT')
+        with self.assertRaises(ValueError):
+            verify_trial(log.replace('interface released', 'extension destroyed'), 'DIRECT')
 
     def test_incomplete_or_inconsistent_evidence(self):
         good = self.trial('DIRECT', 'HTTP 200')

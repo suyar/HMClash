@@ -15,7 +15,11 @@ class HarmonyLibrary implements ConcordLibrary {
   HarmonyLibrary(this.vpn);
 
   @override
-  bool initialize() {
+  bool initialize() => true;
+
+  late final bool _localReady = _startLocal();
+
+  bool _startLocal() {
     final start = DynamicLibrary.open('libconcord.so')
         .lookupFunction<
           Int32 Function(Pointer<Void>, Pointer<Void>),
@@ -26,7 +30,10 @@ class HarmonyLibrary implements ConcordLibrary {
 
   @override
   int open(SendPort port) {
-    if (!vpn.active) return _local.open(port);
+    if (!vpn.active) {
+      if (!HarmonyVpn.claimCore()) return 0;
+      return _localReady ? _local.open(port) : 0;
+    }
     _remote = port;
     return 1;
   }

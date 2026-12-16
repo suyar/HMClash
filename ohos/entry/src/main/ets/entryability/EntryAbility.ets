@@ -237,8 +237,7 @@ export default class EntryAbility extends FlutterAbility implements MethodCallHa
     if (call.method === 'startVpn' || call.method === 'stopVpn') {
       const want: Want = {
         bundleName: bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).name,
-        abilityName: 'HarmonyVpn',
-        parameters: { nonce: String(call.args) }
+        abilityName: 'HarmonyVpn'
       };
       const operation = call.method === 'startVpn' ?
         vpnExtension.startVpnExtensionAbility(want) : vpnExtension.stopVpnExtensionAbility(want);

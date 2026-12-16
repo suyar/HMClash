@@ -84,17 +84,27 @@ class Service {
   late final HarmonyVpn _vpn = HarmonyVpn(
     (frame) => _library.receive(frame),
     () {
+      runningOptions = null;
+      unawaited(_vpn.forgetHost());
       _switchSession();
       onHarmonyStopped?.call();
     },
     reconnect: HarmonyVpn.open,
     onReconnect: _switchSession,
+    claimLocal: HarmonyVpn.claimCore,
+    onReset: () {
+      if (!tunnelActive) {
+        runningOptions = null;
+        onHarmonyStopped?.call();
+      }
+    },
   );
   void Function()? onHarmonyStopped;
   void Function()? onHarmonySession;
   SetupParams? appliedSetup;
   VpnOptions? runningOptions;
-  bool get tunnelActive => system.isHarmony && _vpn.active;
+  bool get harmonyHosted => system.isHarmony && _vpn.active;
+  bool get tunnelActive => harmonyHosted && _vpn.startedAt != null;
   DateTime? get tunnelStarted => _vpn.startedAt;
   Future<HarmonyApplications> harmonyApplications() => _vpn.applications();
   Future<bool> reloadHarmonyCatalog() => _vpn.reloadCatalog();
@@ -108,27 +118,28 @@ class Service {
     onHarmonySession?.call();
   }
 
-  Future<void> startHarmony(SharedState state) async {
-    if (_vpn.active) return;
-    final setup = appliedSetup ?? state.setupParams;
-    await _vpn.start(
-      state.copyWith(
-        setupParams: setup.copyWith(
-          selectedMap: state.setupParams.selectedMap,
-          options: state.setupParams.options,
-          host: state.setupParams.host,
-        ),
-      ),
-    );
-    runningOptions = state.vpnOptions;
-    _switchSession();
+  Future<void> hostHarmony() async {
+    if (harmonyHosted) return;
+    frames.disconnect(HarmonySessionChange.handoff);
+    HarmonyVpn.yieldCore();
+    try {
+      await _vpn.startHost();
+    } finally {
+      frames.connect();
+      onHarmonySession?.call();
+    }
+  }
+
+  Future<void> startHarmony(VpnOptions options) async {
+    if (tunnelActive) return;
+    await _vpn.mount(options);
+    runningOptions = options;
   }
 
   Future<void> stopHarmony() async {
-    if (!_vpn.active) return;
-    await _vpn.stop();
+    if (!tunnelActive) return;
+    await _vpn.changeTunnel(null);
     runningOptions = null;
-    _switchSession();
   }
 
   final ObserverList<ServiceListener> _listeners =
@@ -286,7 +297,7 @@ class Service {
 
   Future<String> init() async {
     if (system.isHarmony) {
-      if (HarmonyVpn.enabled) await _vpn.attach();
+      if (HarmonyVpn.enabled) await _vpn.restoreHost();
       return '';
     }
     return await methodChannel.invokeMethod<String>('init') ?? '';

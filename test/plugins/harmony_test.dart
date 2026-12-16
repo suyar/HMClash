@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony.dart';
@@ -16,9 +17,7 @@ class _VpnPeer {
   HarmonyVpnStream open() => (
     bytes: input.stream,
     write: (line) => requests.add(
-      line.startsWith('status ')
-          ? line.trim()
-          : line.trim().split(' ').last,
+      line.startsWith('status ') ? line.trim() : line.trim().split(' ').last,
     ),
     close: () => unawaited(input.close()),
   );
@@ -34,6 +33,146 @@ class _VpnPeer {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'permission denial with no platform reply still permits retry',
+    () async {
+      final request = Completer<void>();
+      await expectLater(
+        HarmonyVpn.waitForHost(
+          request.future,
+          () async => false,
+          timeout: const Duration(milliseconds: 30),
+        ),
+        throwsA(isA<MessageException>()),
+      );
+      await HarmonyVpn.waitForHost(request.future, () async => true);
+      request.completeError(StateError('late response'));
+    },
+  );
+
+  test('a rejected tunnel mount leaves the host available', () async {
+    final peer = _VpnPeer();
+    final vpn = HarmonyVpn((_) {}, () => fail('unexpected disconnect'));
+    addTearDown(vpn.detach);
+    await peer.join(vpn);
+    final mounting = vpn.changeTunnel('{}');
+    peer.send('mount {"ok":false,"tunnel":0}');
+    await expectLater(mounting, throwsA(isA<MessageException>()));
+    expect(vpn.startedAt, isNull);
+    expect(vpn.active, isTrue);
+    final retry = vpn.changeTunnel('{}');
+    peer.send('mount {"ok":true,"tunnel":1234}');
+    await retry;
+    expect(vpn.startedAt?.millisecondsSinceEpoch, 1234);
+  });
+
+  test('resume does not queue a short ping behind tunnel changes', () async {
+    final peer = _VpnPeer();
+    final vpn = HarmonyVpn(
+      (_) {},
+      () => fail('unexpected disconnect'),
+      reconnect: () => throw StateError('unexpected reconnect'),
+    );
+    addTearDown(vpn.detach);
+    await peer.join(vpn);
+    for (final mount in [true, false]) {
+      vpn.setVisible(false);
+      final changing = vpn.changeTunnel(mount ? '{}' : null);
+      vpn.setVisible(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(peer.requests, isNot(contains('0')));
+      peer.send(
+        mount
+            ? 'mount {"ok":true,"tunnel":1234}'
+            : 'unmount {"ok":true,"tunnel":0}',
+      );
+      await changing;
+      expect(vpn.active, isTrue);
+    }
+  });
+
+  test('a host keeps its session across tunnel changes', () async {
+    final peer = _VpnPeer();
+    final vpn = HarmonyVpn((_) {}, () => fail('unexpected host disconnect'));
+    addTearDown(vpn.detach);
+    final joined = vpn.handshake(peer.open());
+    peer.send('ready {"host":72,"tunnel":0}');
+    expect(await joined, isTrue);
+    expect(vpn.hostGeneration, 72);
+    expect(vpn.startedAt, isNull);
+    final mounting = vpn.changeTunnel('{}');
+    peer.send('mount {"ok":true,"tunnel":1234}');
+    await mounting;
+    expect(vpn.startedAt?.millisecondsSinceEpoch, 1234);
+    final stopping = vpn.changeTunnel(null);
+    peer.send('unmount {"ok":true,"tunnel":0}');
+    await stopping;
+    expect(vpn.startedAt, isNull);
+    expect(vpn.active, isTrue);
+    expect(vpn.hostGeneration, 72);
+    expect(peer.requests, ['{}', 'unmount']);
+  });
+
+  test(
+    'a reconnect reads actual tunnel state from the new handshake',
+    () async {
+      final first = _VpnPeer();
+      final next = _VpnPeer();
+      final ready = Completer<void>();
+      var reset = false;
+      final vpn = HarmonyVpn(
+        (_) {},
+        () => fail('unexpected fallback'),
+        reconnect: next.open,
+        onReconnect: ready.complete,
+        onReset: () => reset = true,
+      );
+      addTearDown(vpn.detach);
+      final joined = vpn.handshake(first.open());
+      first.send('ready {"host":45,"tunnel":1234}');
+      expect(await joined, isTrue);
+      expect(vpn.startedAt, isNotNull);
+      await first.input.close();
+      next.send('ready {"host":45,"tunnel":0}');
+      await ready.future.timeout(const Duration(seconds: 2));
+      expect(vpn.startedAt, isNull);
+      expect(vpn.hostGeneration, 45);
+      expect(reset, isTrue);
+    },
+  );
+
+  test('a live owner excludes fallback across failed IPC retries', () async {
+    final first = _VpnPeer();
+    final next = _VpnPeer();
+    final recovered = Completer<void>();
+    var attempts = 0;
+    var claims = 0;
+    final vpn = HarmonyVpn(
+      (_) {},
+      () => fail('the extension still owns Concord'),
+      claimLocal: () {
+        claims++;
+        return false;
+      },
+      reconnect: () {
+        if (++attempts <= 3) {
+          final peer = _VpnPeer();
+          unawaited(peer.input.close());
+          return peer.open();
+        }
+        next.send('ready {"host":45,"tunnel":1234}');
+        return next.open();
+      },
+      onReconnect: recovered.complete,
+    );
+    addTearDown(vpn.detach);
+    await first.join(vpn);
+    await first.input.close();
+    await recovered.future.timeout(const Duration(seconds: 5));
+    expect(claims, 1);
+    expect(vpn.startedAt?.millisecondsSinceEpoch, 1234);
+  });
 
   test('system network pages use explicit actions and no user data', () async {
     final messenger =
@@ -385,9 +524,7 @@ void main() {
     expect(await attach(first), isTrue);
     vpn.detach();
     expect(await attach(second), isTrue);
-    final reply = vpn.check(
-      '1',
-    );
+    final reply = vpn.check('1');
     first.add(utf8.encode('1 {"result":false}\n'));
     await first.close();
     expect(stops, 0);
@@ -423,9 +560,7 @@ void main() {
       remote.write('ready true\n');
       expect(await joined, isTrue);
       Future<String> send(String id) async {
-        final bytes = await vpn.check(
-          id,
-        );
+        final bytes = await vpn.check(id);
         return utf8.decode(bytes);
       }
 

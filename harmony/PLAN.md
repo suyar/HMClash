@@ -2,6 +2,8 @@
 
 目标是保留 [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6) 的 Flutter 页面、prism_ui 组件、状态管理、数据迁移、Rust 编辑器和 Concord 协议。鸿蒙实现的依据限于上游源码、[华为 Flutter 方案](https://developer.huawei.com/consumer/cn/doc/guidebook/solution-0000002784651007/)、DevEco SDK 声明和真机观测。每次升级重新执行以下清单。开发包专用标识为 `com.follow.hmclash`，禁止替换其他包或自动卸载。
 
+单核心架构的试验记录和迁移条件见[鸿蒙单核心托管可行性](CORE_HOST.md)。涉及扩展生命周期的变更需分别核验核心就绪、代理监听、VPN 隧道和 UI 会话。
+
 ## 验收顺序
 
 | 阶段 | 交付与检查 | 放行标准 |
@@ -66,7 +68,7 @@ python harmony/device.py --require-ipc
 1. 本地回环。先在默认包创建 `HM-Offline-Test` 自定义配置。添加 `HM-Offline` 策略组，放入 DIRECT 和 REJECT 并选择 DIRECT。保持本地端口 7890、局域网代理和外部控制器关闭、无认证、自动运行关闭、VPN 偏好关闭。使用 `python harmony/build.py --signed --loopback-test` 再运行 `python harmony/device.py`。手动启停两轮，核对进程日志 `HTTP loopback passed, SOCKS5 negotiated` 和 `hdc shell "netstat -lnt | grep 7890 | grep LISTEN"`。该构建会在每次启动时验证 HTTP 回环回应与 SOCKS5 无认证握手，不能用于带认证的生产配置。
 2. 整机 VPN。使用 `python harmony/build.py --signed --vpn-test`。当前实验实现需要 API 22 及以上的进程保护能力，仅在允许短暂改变整机网络的设备上启用。先做授权拒绝和端口回滚，再由设备使用者完成系统授权。确认扩展进程号独立、路由和 DNS 生效、关闭 UI 不断流、重开能重连、用户撤销后恢复原网络。启停前后分别跑直连和拒绝规则，对照连接详情与网络实测。覆盖 IPv4、IPv6、分应用策略、网络切换和后台。不能由回环测试结论推断 VPN 成功。
 3. 失败定位。用当前调试包的进程过滤 `hilog`，避免导出完整系统日志。保留异常类型、相对源文件和偏移。签名配置、设备标识、真实订阅、地址与流量数据不得进入仓库。
-4. 后台与锁屏。运行 `python harmony/test_host.py test/plugins/harmony_test.dart test/plugins/service_test.dart test/core/lib_test.dart test/providers/action_test.dart`。在真机启动 VPN，确认扩展、控制连接和混合端口可用，记录仪表盘运行时长。返回桌面后熄屏至少两分钟，解锁并打开应用。核对原扩展仍在、控制连接可用、计时包含锁屏时段、流量统计恢复。验证手动停止后扩展和监听均消失，切回前台不会重启。区分自然锁屏与仅断开控制连接的故障注入，测试后安装无探针版本并恢复原 VPN 开关。
+4. 后台与锁屏。运行 `python harmony/test_host.py test/plugins/harmony_test.dart test/plugins/service_test.dart test/core/lib_test.dart test/providers/action_test.dart`。在真机启动 VPN，确认扩展、控制连接和混合端口可用，记录仪表盘运行时长。返回桌面后熄屏至少两分钟，解锁并打开应用。核对原扩展仍在、控制连接可用、计时包含锁屏时段、流量统计恢复。手动停止后隧道和代理监听应消失，切回前台不应重启。扩展仍可提供核心服务。区分自然锁屏与仅断开控制连接的故障注入，测试后安装无探针版本并恢复原 VPN 开关。
 
 当前版本的真机证据与未通过项见 [验证记录](VALIDATION.md)。
 
@@ -80,9 +82,11 @@ python harmony/device.py --require-ipc
 
 使用 [Ability Kit 故障恢复](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/apprecovery-guidelines/) 和 VPN 扩展各自的生命周期。回到桌面、锁屏、从最近任务划掉应用、系统回收和崩溃要分开测。仅在系统确认上次运行期故障或资源回收、原 VPN 活跃且配置一致时，才在下次启动尝试恢复一次。启动阶段的异常走 BootGuard，不能用运行期间的崩溃替代。手动停止、升级、无有效时间戳的退出不得触发故障恢复。测试前记录“自动运行”，以免将用户主动开启的自动运行当作故障恢复成功。
 
-真机先记录原有排除列表和 Wi-Fi、VPN 状态。在“工具 → 常规 → 按需运行”选择“排除当前 Wi-Fi”，确认挂起、接口消失和扩展停止。回到桌面后短时关闭并重新打开 Wi-Fi，检查扩展和接口重建、再次释放。挂起时手动停止，再移除测试项，确认不会启动。还原原始状态，全程不在验证记录中保存网络名称。
+真机先记录原有排除列表和 Wi-Fi、VPN 状态。在“工具 → 常规 → 按需运行”选择“排除当前 Wi-Fi”，确认挂起、接口消失和代理停止。回到桌面后短时关闭并重新打开 Wi-Fi，检查接口重建、再次释放。挂起时手动停止，再移除测试项，确认不会启动。还原原始状态，全程不在验证记录中保存网络名称。
 
 ### 系统代理、证书、IPv6 和 DNS
+
+配置启用 `dns.listen` 时，先记录 TCP 和 UDP 套接字。首次从本地迁移时，主进程应释放两者再由扩展接管。按[托管流程](CORE_HOST.md)连续启停两轮，同一扩展、同一配置下两个 DNS 套接字应保持不变，仪表盘没有地址占用故障。分别用 TCP 和 UDP 向配置的监听端口查询测试域名，验证事务 ID、问题和应答。不要把隧道 DNS 劫持测试作为监听端口测试的替代。
 
 从「工具 → 高级配置 → 网络」进入。系统代理行通过 [Network Kit](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/js-apis-net-connection/) 查询默认 HTTP 代理，界面仅显示是否配置和 HMClash 自己的混合端口。使用 [WLAN 设置](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-settings/) 进入网络管理。普通应用无权写入企业全局代理，应用级代理不能代替全局代理。不要给 HMClash 自身设置回指混合端口的 HTTP 代理。手动配置 WLAN 时先确认本地监听可用，停用 HMClash 前移除手动配置。
 
@@ -193,7 +197,7 @@ hdc shell 'netstat -lnt | grep 7890 | grep LISTEN'
 hdc shell 'ping -c 1 -W 1 developer.huawei.com'
 ```
 
-检查本轮日志时间。脚本要求不同进程、扩展完整启停、两个方向一致的策略记录和两条匹配的 HTTPS 结果。比对启动前的接口和监听基线，确认进程消失、接口和端口已释放，恢复 DIRECT 选择并关闭 VPN 偏好。最终构建移除 `--traffic-test` 和 `--ipc-test`。
+检查本轮日志时间。脚本要求不同进程、网卡完整启停、两个方向一致的策略记录和两条匹配的 HTTPS 结果。比对启动前的接口和监听基线，确认网卡和混合端口已释放，恢复 DIRECT 选择并关闭 VPN 偏好。最终构建移除 `--traffic-test` 和 `--ipc-test`。
 
 ## 版本滚动
 

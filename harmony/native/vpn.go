@@ -39,7 +39,6 @@ import (
 
 type tunnelOptions struct {
 	Home        string
-	Setup       json.RawMessage
 	Version     int
 	Address     string
 	DNS         string
@@ -220,11 +219,19 @@ func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess, start
 		return
 	}
 	defer closeSession(session)
-	send(c, &mu, "ready", []byte(strconv.FormatInt(started, 10)))
+	ready, _ := json.Marshal(object{"host": started, "tunnel": tunnelSince.Load()})
+	send(c, &mu, "ready", ready)
 	scanner := bufio.NewScanner(c)
 	scanner.Buffer(make([]byte, 65536), 64<<20)
 	for scanner.Scan() {
 		line := scanner.Text()
+		if line == "unmount" || strings.HasPrefix(line, "mount ") {
+			op, _, _ := strings.Cut(line, " ")
+			result := changeTunnel(owner, line)
+			data, _ := json.Marshal(object{"ok": result, "tunnel": tunnelSince.Load()})
+			send(c, &mu, op, data)
+			continue
+		}
 		if line == "catalog" {
 			ok := owner != nil && owner.reloadCatalog()
 			send(c, &mu, "catalog", []byte(strconv.FormatBool(ok)))
@@ -264,29 +271,135 @@ func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess, start
 	}
 }
 
-func runTunnel(fd int, params string, resolver C.uintptr_t) {
+var tunnelSince atomic.Int64
+var tunOperation atomic.Int32
+var requests sync.Map
+
+func changeTunnel(owner *protectedProcess, line string) bool {
+	if owner == nil || owner.resolver == 0 || len(line) > 512*1024 || phase.Load() != 2 {
+		return false
+	}
+	id := ownerSequence.Add(1)
+	reply := make(chan bool, 1)
+	requests.Store(id, reply)
+	defer requests.Delete(id)
+	msg := C.CString("change " + strconv.FormatUint(uint64(id), 10) + " " + line)
+	queued := C.requestOwner(owner.resolver, 0, msg)
+	C.free(unsafe.Pointer(msg))
+	if queued == 0 {
+		return false
+	}
+	select {
+	case ok := <-reply:
+		return ok
+	case <-time.After(40 * time.Second):
+		return false
+	}
+}
+
+//export HMComplete
+func HMComplete(id C.uint32_t, ok C.int, mounted C.int) {
+	if mounted == 0 {
+		tunnelSince.Store(0)
+	} else {
+		tunnelSince.CompareAndSwap(0, time.Now().UnixMilli())
+	}
+	if ch, exists := requests.LoadAndDelete(uint32(id)); exists {
+		ch.(chan bool) <- ok != 0
+	}
+}
+
+//export HMTunState
+func HMTunState() C.int { return C.int(tunOperation.Load()) }
+
+//export HMTunnel
+func HMTunnel(fd C.int, value *C.char) C.int {
+	if phase.Load() != 2 || tunOperation.Swap(1) == 1 {
+		if fd >= 0 {
+			_ = syscall.Close(int(fd))
+		}
+		return 0
+	}
+	params := C.GoString(value)
+	go func() {
+		tunnelLock.Lock()
+		defer tunnelLock.Unlock()
+		raw := int(fd)
+		ok := false
+		c := engine.Load()
+		if phase.Load() == 2 && c != nil {
+			if raw < 0 {
+				ok = unmountTunnel(c)
+			} else {
+				var opts tunnelOptions
+				ok = json.Unmarshal([]byte(params), &opts) == nil && mountTunnel(c, &raw, opts)
+				if !ok {
+					unmountTunnel(c)
+				}
+			}
+		}
+		if raw >= 0 {
+			_ = syscall.Close(raw)
+		}
+		if ok {
+			tunOperation.Store(2)
+		} else {
+			tunOperation.Store(-1)
+		}
+	}()
+	return 1
+}
+
+var leaseMu sync.Mutex
+var leaseFD = -1
+
+//export HMCoreLease
+func HMCoreLease(acquire C.int) C.int {
+	leaseMu.Lock()
+	defer leaseMu.Unlock()
+	if acquire == 0 {
+		if leaseFD >= 0 {
+			_ = syscall.Close(leaseFD)
+			leaseFD = -1
+		}
+		return 1
+	}
+	if leaseFD >= 0 {
+		return 1
+	}
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return 0
+	}
+	if syscall.Bind(fd, &syscall.SockaddrUnix{Name: ipcName(false) + "-owner"}) != nil {
+		_ = syscall.Close(fd)
+		return 0
+	}
+	leaseFD = fd
+	return 1
+}
+
+func runHost(params string, resolver C.uintptr_t) {
 	tunnelLock.Lock()
 	defer tunnelLock.Unlock()
 	defer func() {
-		if fd >= 0 {
-			_ = syscall.Close(fd)
-		}
 		if phase.Load() != 2 {
 			stopEngine()
+			HMCoreLease(0)
 			phase.Store(-1)
 		}
 	}()
 	var opts tunnelOptions
-	if json.Unmarshal([]byte(params), &opts) != nil || !filepath.IsAbs(opts.Home) || opts.PhysicalNet <= 0 {
+	if json.Unmarshal([]byte(params), &opts) != nil || !filepath.IsAbs(opts.Home) {
 		return
 	}
-	if os.Setenv("HM_VPN_CORE", "1") != nil {
+	if HMCoreLease(1) == 0 || os.Setenv("HM_VPN_CORE", "1") != nil {
 		return
 	}
 	physicalNet.Store(int32(opts.PhysicalNet))
 	owner := &protectedProcess{resolver: resolver, canIdentify: opts.Version >= 23, names: make(map[int]string), home: opts.Home}
 	owner.reloadCatalog()
-	if !startEngine(owner, &fd, opts) || phase.Load() != 1 {
+	if !startEngine(owner, opts) || phase.Load() != 1 {
 		return
 	}
 	startIPC(false, owner)
@@ -337,13 +450,14 @@ func HMProbe() C.int {
 	return 1
 }
 
-//export HMStart
-func HMStart(fd C.int, value *C.char, resolver C.uintptr_t) C.int {
-	if !phase.CompareAndSwap(0, 1) {
-		_ = syscall.Close(int(fd))
+//export HMHost
+func HMHost(value *C.char, resolver C.uintptr_t) C.int {
+	if resolver == 0 || !phase.CompareAndSwap(0, 1) {
 		return 0
 	}
-	go runTunnel(int(fd), C.GoString(value), resolver)
+	tunnelSince.Store(0)
+	tunOperation.Store(0)
+	go runHost(C.GoString(value), resolver)
 	return 1
 }
 
@@ -379,6 +493,7 @@ func closeTunnel() {
 
 	if os.Getenv("HM_VPN_CORE") == "1" {
 		stopEngine()
+		HMCoreLease(0)
 	}
 	phase.Store(0)
 }

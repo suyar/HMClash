@@ -100,9 +100,9 @@ class SetupAction extends _$SetupAction
       if (!on) await bootGuard.setVpnActive(false);
       if (on && options.enable) {
         if (!host.tunnelActive) {
-          await _core.api.stopEngine();
-          await host.startHarmony(
-            ref.read(sharedStateProvider).copyWith(vpnOptions: options),
+          await _core.startHarmonyVpn(
+            options,
+            () => ref.read(sharedStateProvider),
           );
         }
         await bootGuard.setVpnActive(true);
@@ -112,12 +112,7 @@ class SetupAction extends _$SetupAction
         }
         return;
       }
-      if (host.tunnelActive) {
-        await host.stopHarmony();
-        await _core.init(await HarmonyHost.field<int>('api'));
-        final applied = host.appliedSetup;
-        if (applied != null) await _core.setupConfig(params: applied);
-      }
+      if (host.tunnelActive) await host.stopHarmony();
       if (on) await bootGuard.setVpnActive(false);
     }
     if (on) {

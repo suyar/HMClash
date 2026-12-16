@@ -1,0 +1,43 @@
+# 鸿蒙 Concord 核心托管
+
+## 要对齐的安卓行为
+
+上游 FlClash `v0.9.6` 的 [ServiceController](../android/app/src/main/kotlin/com/follow/clash/ServiceController.kt) 根据模式绑定 VPN 或普通代理服务。[Core](../android/core/src/main/java/com/follow/clash/core/Core.kt) 持有客户端，[VpnService](../android/service/src/main/java/com/follow/clash/service/VpnService.kt) 将虚拟网卡交给它。配置生效、代理监听和隧道启停是不同操作。Concord 的 `dns.listen` 随配置生效，在同一核心内执行 `engine.stop` 仍可保留 DNS。
+
+已授权设备优先由 [VPN 扩展](../ohos/entry/src/main/ets/vpn/HarmonyVpn.ets) 托管 Concord。主进程通过 [HarmonyLibrary](../lib/plugins/harmony_library.dart) 转发 RPC。扩展在 [启动时](native/concord.go) 初始化控制会话，UI 连接只开客户端会话。普通代理调用 `engine.start`，系统 VPN 额外挂载 TUN。停止 VPN 时先停 TUN、销毁网卡并关闭通知，再按用户意图停止代理。停代理后，已应用配置中的 DNS 监听可以继续存在。
+
+| 设备状态 | 核心和连接 |
+| --- | --- |
+| 初次安装、尚未信任 | 本地 FFI 可浏览和验证配置、使用普通代理。第一次手动启动 VPN 时先停止本地引擎、释放 DNS 和所有权，再请求系统启动扩展。 |
+| 已有扩展 | 通过同 UID 的抽象 Unix 套接字连接。握手携带核心代次和实际建隧道时间，时间为零表示没有隧道。代理运行状态由 Concord 查询。 |
+| 已有成功记录、扩展已退出 | 尝试启动无网卡扩展。缓存只用于决定是否尝试，系统仍控制授权。清理缓存可能使首次启动回到本地模式。 |
+| 拒绝或未就绪 | 约 18 秒等待 IPC，再限时 2 秒请求清理。回到本地会话，可以重试。不能从超时区分拒绝、没有及时选择和系统启动缓慢。 |
+| IPC 断开 | 后台等待回前台。前台先重连，无法连接时尝试取得核心使用权。扩展持有使用权时继续重连，避免两个核心同时应用配置。 |
+
+[原生层](native/vpn.go) 使用按 UID 区分的抽象 Unix 地址互斥，进程退出时由系统释放。单独的 IPC 通道在两端校验同 UID。挂载和卸载的实际结果由扩展返回，UI 只在挂载成功后记录 VPN 运行标志。首次授予信任时不依赖系统透传自定义 Want 参数。扩展声明为非导出，实际网卡配置仅通过已校验的 IPC 提交。
+
+## 官方接口和限制
+
+- [华为 VPN 开发指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/net-vpnextension/) 和 [Network Kit 接口](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-net-vpnextension/) 分开定义了启动扩展、创建连接对象、创建网卡、销毁网卡和停止扩展。启动扩展涉及系统信任授权。首次使用、用户拒绝或撤销信任时，不能让浏览配置和离线编辑依赖授权成功。
+- 本地 SDK 的 `@ohos.app.ability.VpnExtensionAbility.d.ts` 提供 `onCreate`、`onDestroy`。API 26 实验包在系统库回收 `VpnObserver` 时发生原生崩溃。当前实现不创建此观察器，通过 IPC 确认服务就绪。
+- 官方指南说明调用启动接口的应用进程退出、VPN 服务进程销毁时，系统会主动停止 VPN 连接。返回桌面和进程退出需分开验证。文档没有承诺无隧道扩展可作为通用常驻服务，不能据此承诺后台时长或首次启动静默授权。
+
+## 真机实验
+
+2026-12-16 使用 ARM64、API 26 和已经信任 HMClash 的设备。以本地同签名临时 Release 替换应用，保留沙箱。测试入口不加载用户配置，不调用 `createVpnConnection`、`protectProcessNet`、`create` 或 `tun.start`。只验证单独启动扩展能否承载真实核心。
+
+| 场景 | 观测结果 |
+| --- | --- |
+| 无网卡启动 | 主进程请求扩展启动。扩展单独启动 Concord，UI 经同 UID 的 Unix 套接字完成握手、初始化、配置应用、引擎启动、统计与状态查询。未出现系统 VPN 接口。 |
+| 普通代理 | 回环混合端口返回有效的 SOCKS5 无认证握手。仅使用拒绝规则，未发起代理出站连接。 |
+| 后台 | UI 在每轮查询后断开 IPC。返回桌面约 16、39、100、125 秒时，HDC 临时转发到手机回环端口的 SOCKS5 握手均成功。每次检查后撤销转发。扩展有 10 秒状态采样，UI 进程仍在。 |
+| 回前台 | UI 和扩展进程都未变化。新会话只做握手、统计和状态查询，未再次执行初始化、应用配置或启动引擎。状态仍为 `running`，SOCKS5 握手通过。 |
+| 显式停止 | `stopVpnExtensionAbility` 触发 `onDestroy`。扩展退出，回环监听消失。恢复正常包并开启 VPN 后，系统隧道双向计数及 TCP、UDP DNS 查询正常。 |
+
+复测时使用隔离的临时构建副本。扩展在 `onCreate` 通过测试专用 N-API 入口调用 [HMProbe](native/vpn.go)，在 `onDestroy` 调用 `HMStop`。UI 不启动本地 Concord，使用 [HarmonyVpn.attach](../lib/plugins/harmony_vpn.dart) 的 `probe: true` 通道发送以下请求。不要在 UI 进程内调用 `verifyIpc()` 来代替本实验，该函数会在本进程启动测试服务。
+
+1. 首次连接依次发送 `core.hello`、`core.init`、`config.apply`、`engine.start`、`core.stats`、`engine.state`。主目录指向新建的应用缓存子目录，配置只含回环混合端口、关闭的外部 DNS 和 `MATCH,REJECT`。检查请求 ID、响应错误和运行状态。
+2. 断开 IPC，返回桌面。记录 UI 与扩展是否存活、系统是否创建 VPN 接口，另向回环端口发出 SOCKS5 方法协商 `05 01 00`，要求回复 `05 00`。不要仅依据 PID 或定时器断言核心可用。
+3. 回前台只重建 IPC，核对原状态和端口。停止扩展、移除测试配置与转发、还原正常签名包及原 VPN 状态。不要将临时包作为公开附件。
+
+后续迁移结果与待验证项见[验证记录](VALIDATION.md)。首次授权应使用单独签名和沙箱的测试包，不卸载有用户数据的包。分别记录首次拒绝、重试允许、已信任重启、显式停止扩展和 UI 进程退出。切换普通代理和 VPN 时对比扩展进程、DNS 套接字、代理监听和隧道双向流量。

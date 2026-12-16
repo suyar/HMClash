@@ -8,6 +8,7 @@ import 'package:fl_clash/plugins/harmony_catalog.dart';
 import 'package:fl_clash/plugins/harmony_catalog_sync.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/banner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,9 +66,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     }
     if (system.isHarmony) {
       service!.onHarmonyStopped = () {
-        if (mounted && ref.read(isStartProvider)) {
-          unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
-        }
+        if (mounted) unawaited(_recoverHost());
       };
       return;
     }
@@ -134,6 +133,16 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
         await ref.read(systemActionProvider.notifier).getPackages();
       }
     }, duration: const Duration(seconds: 2));
+  }
+
+  Future<void> _recoverHost() async {
+    await globalState.safeRun(() async {
+      final setup = ref.read(setupActionProvider.notifier);
+      await ref.read(coreActionProvider.notifier).initCore();
+      if (!mounted || service!.tunnelActive) return;
+      if (ref.read(isStartProvider)) await setup.setRunning(false);
+      await setup.applyProfile(force: true);
+    });
   }
 
   @override

@@ -1,4 +1,4 @@
-import { Want, bundleManager } from '@kit.AbilityKit';
+import { bundleManager } from '@kit.AbilityKit';
 import { connection, VpnExtensionAbility, vpnExtension } from '@kit.NetworkKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -48,15 +48,19 @@ interface Options {
 
 interface Request {
   trafficTest: boolean;
-  nonce: string;
-  expires: number;
-  setup: Object;
   vpn: Options;
 }
 
 interface TunSettings {
   mtu: number;
   'congestion-controller': string;
+}
+
+interface HostStart {
+  physicalNet: number;
+  resolvers: string;
+  home: string;
+  version: number;
 }
 
 interface CoreStart {
@@ -68,7 +72,6 @@ interface CoreStart {
   dns: string;
   resolvers: string;
   options: TunSettings;
-  setup: Object;
 }
 
 function prefix(cidr: string): connection.LinkAddress {
@@ -100,7 +103,8 @@ export default class HarmonyVpn extends VpnExtensionAbility {
   private destroyed: boolean = false;
   private timer: number = -1;
   private nativeStarted: boolean = false;
-  private failureFile: string = '';
+  private changing: boolean = false;
+  private mounted: boolean = false;
   private stage: string = 'request';
   private sessionFile: string = '';
   private created: boolean = false;
@@ -155,42 +159,94 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     }
   }
 
-  onCreate(want: Want): void {
+  onCreate(): void {
+    if (deviceInfo.sdkApiVersion < 22) return;
     hilog.info(0, 'HMClash', 'VPN extension created');
-    this.connect(want).catch((error: BusinessError) => {
-      hilog.error(0, 'HMClash', 'VPN creation failed %{public}d', error.code ?? -1);
-      this.failed(error.code ?? -1);
-    });
-  }
-
-  private async failed(code: number = -1): Promise<void> {
-    await this.release();
-    if (!this.failureFile) return;
-    try {
-      const file = fs.openSync(this.failureFile, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY);
-      try {
-        fs.writeSync(file.fd, this.stage + ' ' + code.toString());
-      } finally {
-        fs.closeSync(file);
+    const host: HostStart = {
+      home: this.context.filesDir, version: deviceInfo.sdkApiVersion, physicalNet: 0, resolvers: ''
+    };
+    this.status = new VpnStatus(this.context.applicationInfo.name);
+    this.nativeStarted = nativeVpn.host(JSON.stringify(host), (query: string): string => {
+      if (this.destroyed) return '';
+      if (query.startsWith('change ')) {
+        this.change(query);
+      } else if (query.startsWith('status ')) {
+        this.status?.configure(query.substring(7));
+      } else if (query === 'release') {
+        this.release();
+      } else {
+        return ownerOf(query);
       }
-    } catch (_) {
-      hilog.warn(0, 'HMClash', 'VPN diagnostic unavailable');
+      return '';
+    });
+    let ticks = 0;
+    this.timer = setInterval(() => {
+      const state = nativeVpn.state();
+      if (state === 2) {
+        clearInterval(this.timer);
+        hilog.info(0, 'HMClash', 'Concord host ready');
+        try {
+          this.observeNetwork();
+        } catch (_) {
+          this.refreshNetwork(this.sequence);
+        }
+      } else if (state !== 1 || ++ticks >= 150) {
+        this.release();
+      }
+    }, 100);
+  }
+
+  private async change(query: string): Promise<void> {
+    const end = query.indexOf(' ', 7);
+    const id = Number(query.substring(7, end));
+    const command = query.substring(end + 1);
+    if (this.changing) {
+      nativeVpn.complete(id, false, this.mounted);
+      return;
+    }
+    this.changing = true;
+    let ok = false;
+    try {
+      if (command === 'unmount') {
+        if (this.mounted) {
+          this.stage = 'tun.stop';
+          await this.setTunnel(-1, '{}');
+          this.mounted = false;
+        }
+        await this.destroyInterface();
+        await this.status?.close();
+      } else if (command.startsWith('mount ')) {
+        if (!this.mounted) {
+          await this.destroyInterface();
+          await this.connect(JSON.parse(command.substring(6)) as Request);
+        }
+      } else {
+        throw new Error('Unknown tunnel command');
+      }
+      ok = true;
+    } catch (error) {
+      hilog.error(0, 'HMClash', 'VPN %{public}s failed %{public}d', this.stage, (error as BusinessError).code ?? -1);
+      if (!this.mounted) await this.destroyInterface().catch(() => {});
+    } finally {
+      this.changing = false;
+      nativeVpn.complete(id, ok, this.mounted);
     }
   }
 
-  private async connect(want: Want): Promise<void> {
-    if (deviceInfo.sdkApiVersion < 22) throw new Error('Process protection unavailable');
-    const home = this.context.filesDir;
-    const path = home + '/harmony-vpn.json';
-    const request = JSON.parse(await fs.readText(path)) as Request;
-    const supplied = want.parameters?.nonce;
-    if (!request.nonce || (supplied !== undefined && request.nonce !== supplied) ||
-      !(request.expires >= Date.now()) || !request.vpn.enable) {
-      throw new Error('VPN request expired');
+  private async setTunnel(fd: number, options: string): Promise<void> {
+    if (!nativeVpn.tunnel(fd, options)) throw new Error('Tunnel busy');
+    for (let i = 0; i < 350 && !this.destroyed; i++) {
+      const state = nativeVpn.tunState();
+      if (state === 2) return;
+      if (state !== 1) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
     }
-    this.failureFile = home + '/vpn-failed-' + request.nonce;
-    await fs.unlink(path);
-    if (this.destroyed) return;
+    throw new Error('Tunnel operation failed');
+  }
+
+  private async connect(request: Request): Promise<void> {
+    const home = this.context.filesDir;
+    if (!request.vpn.enable) throw new Error('VPN disabled');
     const options = request.vpn;
     const addrs = ['198.18.0.1/30'];
     const servers = ['198.18.0.2'];
@@ -225,16 +281,17 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     this.stage = 'network';
     const underlying = await connection.getDefaultNet();
     const resolvers = await this.readResolvers(underlying).catch(() => '');
-    if (this.destroyed) return;
+    if (this.destroyed) throw new Error('Extension stopped');
     const core: CoreStart = {
       physicalNet: underlying.netId, trafficTest: request.trafficTest,
-      home: home, version: deviceInfo.sdkApiVersion, setup: request.setup,
+      home: home, version: deviceInfo.sdkApiVersion,
       address: addrs.join(','), dns: options.dnsHijacking ? '0.0.0.0' : servers.join(','),
       resolvers: resolvers,
       options: { mtu: mtu, 'congestion-controller': options.congestionController }
     };
     const vpn = vpnExtension.createVpnConnection(this.context);
     this.vpn = vpn;
+    this.vpnId = undefined;
     this.sessionFile = home + '/harmony-vpn-id';
     if (fs.accessSync(this.sessionFile)) {
       const previous = fs.readTextSync(this.sessionFile);
@@ -251,19 +308,18 @@ export default class HarmonyVpn extends VpnExtensionAbility {
       this.vpnId = await vpn.generateVpnId();
       config.vpnId = this.vpnId;
     }
-    if (this.destroyed) return;
+    if (this.destroyed) throw new Error('Extension stopped');
     this.stage = 'protection';
     await vpn.protectProcessNet();
     hilog.info(0, 'HMClash', 'VPN protection ready');
-    if (this.destroyed) return;
+    if (this.destroyed) throw new Error('Extension stopped');
     this.stage = 'interface';
     const fd = await vpn.create(config);
     this.created = true;
     hilog.info(0, 'HMClash', 'VPN interface created');
     if (this.destroyed) {
-      if (this.vpnId) await vpn.destroy(this.vpnId);
-      else await vpn.destroy();
-      return;
+      await this.destroyInterface();
+      throw new Error('Extension stopped');
     }
     this.stage = 'core';
     if (this.vpnId) {
@@ -274,36 +330,25 @@ export default class HarmonyVpn extends VpnExtensionAbility {
         fs.closeSync(session);
       }
     }
-    this.status = new VpnStatus(this.context.applicationInfo.name);
-    this.nativeStarted = nativeVpn.start(fd, JSON.stringify(core), (query: string): string => {
-      if (query.startsWith('status ')) {
-        if (!this.destroyed) this.status?.configure(query.substring(7));
-        return '';
+    await this.setTunnel(fd, JSON.stringify(core));
+    this.mounted = true;
+    hilog.info(0, 'HMClash', 'VPN Core ready');
+  }
+
+  private async destroyInterface(): Promise<void> {
+    if (!this.created || !this.vpn) return;
+    if (this.vpnId) {
+      await this.vpn.destroy(this.vpnId);
+      if (fs.accessSync(this.sessionFile) && fs.readTextSync(this.sessionFile) === this.vpnId) {
+        fs.unlinkSync(this.sessionFile);
       }
-      if (query === 'release') {
-        this.release();
-        return '';
-      }
-      return this.destroyed ? '' : ownerOf(query);
-    });
-    if (!this.nativeStarted) throw new Error('Tunnel start refused');
-    let ticks = 0;
-    this.timer = setInterval(() => {
-      const status = nativeVpn.state();
-      if (status === 2) {
-        clearInterval(this.timer);
-        hilog.info(0, 'HMClash', 'VPN Core ready');
-        try {
-          this.observeNetwork();
-        } catch (_) {
-          hilog.warn(0, 'HMClash', 'VPN network observer unavailable');
-          this.refreshNetwork(this.sequence);
-        }
-      } else if (status !== 1 || ++ticks >= 100) {
-        hilog.error(0, 'HMClash', 'VPN Core failed');
-        this.failed();
-      }
-    }, 100);
+    } else {
+      await this.vpn.destroy();
+    }
+    this.created = false;
+    this.vpn = undefined;
+    this.vpnId = undefined;
+    hilog.info(0, 'HMClash', 'VPN interface released');
   }
 
   onDestroy(): void {
@@ -324,17 +369,7 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     }
     this.observer = undefined;
     try {
-      if (this.created && this.vpn) {
-        if (this.vpnId) {
-          await this.vpn.destroy(this.vpnId);
-          if (fs.accessSync(this.sessionFile) && fs.readTextSync(this.sessionFile) === this.vpnId) {
-            fs.unlinkSync(this.sessionFile);
-          }
-        } else {
-          await this.vpn.destroy();
-        }
-        hilog.info(0, 'HMClash', 'VPN interface released');
-      }
+      await this.destroyInterface();
     } catch (_) {
       hilog.warn(0, 'HMClash', 'VPN interface cleanup unavailable');
     } finally {

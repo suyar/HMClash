@@ -89,7 +89,7 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
   Future<void> init(int version) async {
     await ensureHomeDir();
     await initGeo();
-    if (system.isHarmony && service!.tunnelActive) return;
+    if (system.isHarmony && service!.harmonyHosted) return;
     await api.init(home: await appPath.homeDirPath, sdkInt: version);
   }
 
@@ -175,6 +175,33 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
   Future<List<ConfigWarning>> getConfigWarnings() async {
     final warnings = await api.lastWarnings();
     return warnings.map(warningOf).toList();
+  }
+
+  Future<void> startHarmonyVpn(
+    VpnOptions options,
+    SharedState Function() readState,
+  ) async {
+    final host = service!;
+    if (!host.harmonyHosted) {
+      await api.stopEngine();
+      await host.hostHarmony();
+      final state = readState();
+      final setup = host.appliedSetup ?? state.setupParams;
+      await setupConfig(
+        params: setup.copyWith(
+          selectedMap: state.setupParams.selectedMap,
+          options: state.setupParams.options,
+          host: state.setupParams.host,
+        ),
+      );
+    }
+    await api.startEngine();
+    try {
+      await host.startHarmony(options);
+    } catch (_) {
+      await api.stopEngine();
+      rethrow;
+    }
   }
 
   Future<void> setupConfig({

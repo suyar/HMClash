@@ -4,7 +4,10 @@
 #include <pthread.h>
 #include <stdint.h>
 
-extern int HMStart(int fd, char *value, uintptr_t resolver);
+extern int HMHost(char *value, uintptr_t resolver);
+extern int HMTunnel(int fd, char *value);
+extern int HMTunState(void);
+extern void HMComplete(uint32_t id, int ok, int mounted);
 extern void HMOwnerReply(uint32_t id, char *result);
 
 typedef struct {
@@ -61,30 +64,24 @@ extern char *HMTraffic(int only_proxy);
 extern void HMNetwork(int id, char *addresses);
 extern void HMStop(void);
 
-static napi_value start(napi_env env, napi_callback_info info) {
-    napi_value args[3], result;
-    size_t count = 3, n = 0;
-    int32_t fd;
+static napi_value host(napi_env env, napi_callback_info info) {
+    napi_value args[2], result;
+    size_t count = 2, n = 0;
+    char raw[16384];
     if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
-        count != 3 || napi_get_value_int32(env, args[0], &fd) != napi_ok || fd < 0 ||
-        napi_get_value_string_utf8(env, args[1], NULL, 0, &n) != napi_ok || n > 16 * 1024 * 1024) {
-        napi_throw_type_error(env, NULL, "Invalid tunnel arguments");
-        return NULL;
-    }
-    char *raw = malloc(n + 1);
-    if (!raw || napi_get_value_string_utf8(env, args[1], raw, n + 1, &n) != napi_ok) {
-        free(raw);
-        napi_throw_error(env, NULL, "Tunnel options unavailable");
+        count != 2 || napi_get_value_string_utf8(env, args[0], raw, sizeof raw, &n) != napi_ok ||
+        n >= sizeof raw - 1) {
+        napi_throw_type_error(env, NULL, "Invalid host arguments");
         return NULL;
     }
     napi_value name;
     napi_threadsafe_function fn = NULL;
     if (napi_create_string_utf8(env, "HMClashOwner", NAPI_AUTO_LENGTH, &name) == napi_ok &&
-        napi_create_threadsafe_function(env, args[2], NULL, name, 128, 1, NULL, NULL,
+        napi_create_threadsafe_function(env, args[1], NULL, name, 128, 1, NULL, NULL,
                                         NULL, resolve_owner, &fn) == napi_ok) {
         napi_unref_threadsafe_function(env, fn);
     }
-    int started = HMStart(fd, raw, fn ? (uintptr_t)submit_owner : 0);
+    int started = HMHost(raw, fn ? (uintptr_t)submit_owner : 0);
     if (started) {
         pthread_mutex_lock(&owner_lock);
         owner_fn = fn;
@@ -92,8 +89,45 @@ static napi_value start(napi_env env, napi_callback_info info) {
     } else if (fn) {
         napi_release_threadsafe_function(fn, napi_tsfn_abort);
     }
-    free(raw);
     napi_get_boolean(env, started != 0, &result);
+    return result;
+}
+
+static napi_value tunnel(napi_env env, napi_callback_info info) {
+    napi_value args[2], result;
+    size_t count = 2, n = 0;
+    int32_t fd;
+    char raw[16384];
+    if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+        napi_get_value_int32(env, args[0], &fd) != napi_ok ||
+        napi_get_value_string_utf8(env, args[1], raw, sizeof raw, &n) != napi_ok) {
+        napi_throw_type_error(env, NULL, "Invalid tunnel arguments");
+        return NULL;
+    }
+    napi_get_boolean(env, HMTunnel(fd, raw) != 0, &result);
+    return result;
+}
+
+static napi_value tun_state(napi_env env, napi_callback_info info) {
+    napi_value result;
+    napi_create_int32(env, HMTunState(), &result);
+    return result;
+}
+
+static napi_value complete(napi_env env, napi_callback_info info) {
+    napi_value args[3], result;
+    size_t count = 3;
+    uint32_t id;
+    bool ok, mounted;
+    if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
+        napi_get_value_uint32(env, args[0], &id) != napi_ok ||
+        napi_get_value_bool(env, args[1], &ok) != napi_ok ||
+        napi_get_value_bool(env, args[2], &mounted) != napi_ok) {
+        napi_throw_type_error(env, NULL, "Invalid tunnel result");
+        return NULL;
+    }
+    HMComplete(id, ok, mounted);
+    napi_get_undefined(env, &result);
     return result;
 }
 
@@ -146,7 +180,10 @@ static napi_value stop(napi_env env, napi_callback_info info) {
 static napi_value init(napi_env env, napi_value exports) {
     napi_property_descriptor props[] = {
         {"traffic", NULL, traffic, NULL, NULL, NULL, napi_default, NULL},
-        {"start", NULL, start, NULL, NULL, NULL, napi_default, NULL},
+        {"host", NULL, host, NULL, NULL, NULL, napi_default, NULL},
+        {"tunnel", NULL, tunnel, NULL, NULL, NULL, napi_default, NULL},
+        {"tunState", NULL, tun_state, NULL, NULL, NULL, napi_default, NULL},
+        {"complete", NULL, complete, NULL, NULL, NULL, napi_default, NULL},
         {"network", NULL, network, NULL, NULL, NULL, napi_default, NULL},
         {"state", NULL, state, NULL, NULL, NULL, napi_default, NULL},
         {"stop", NULL, stop, NULL, NULL, NULL, napi_default, NULL}

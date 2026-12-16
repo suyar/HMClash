@@ -18,12 +18,13 @@ def verify_trial(text, policy):
         if not match:
             continue
         pid, extension, event = match.groups()
-        if extension and event == 'VPN extension created':
+        if extension and event in ('VPN extension created', 'VPN interface created'):
+            end = 'VPN interface released' if event == 'VPN interface created' else 'VPN extension destroyed'
             active, closed, ready = True, False, False
             vpn_pid = pid
             routes, responses, clients = [], {}, set()
         elif active and extension and pid == vpn_pid:
-            if event == 'VPN extension destroyed':
+            if event == end:
                 closed, active = True, False
             elif event == 'VPN Core ready':
                 ready = True
