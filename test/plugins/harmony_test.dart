@@ -4,21 +4,32 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/core/api/channels/ffi_channel.dart';
+import 'package:fl_clash/core/api/core_client.dart';
+import 'package:fl_clash/core/api/errors.dart';
+import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_library.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../core/api/fake_channel.dart' show helloBody;
 
 class _VpnPeer {
   final input = StreamController<Uint8List>();
   final requests = <String>[];
+  bool rejectWrites = false;
 
   HarmonyVpnStream open() => (
     bytes: input.stream,
-    write: (line) => requests.add(
-      line.startsWith('status ') ? line.trim() : line.trim().split(' ').last,
-    ),
+    write: (line) {
+      if (rejectWrites) throw StateError('VPN request unavailable');
+      requests.add(
+        line.startsWith('status ') ? line.trim() : line.trim().split(' ').last,
+      );
+    },
     close: () => unawaited(input.close()),
   );
 
@@ -295,6 +306,88 @@ void main() {
       expect(vpn.active, isFalse);
     },
   );
+
+  for (final writeFirst in [false, true]) {
+    test('Core RPC survives IPC loss (write first: $writeFirst)', () async {
+      final first = _VpnPeer();
+      final next = _VpnPeer();
+      late final HarmonyLibrary library;
+      final frames = FfiFrameChannel(library: () => library);
+      final client = CoreClient(frames);
+      final disconnects = <Object?>[];
+      frames.events.listen((event) {
+        if (event is ChannelDisconnected) disconnects.add(event.error);
+      });
+      final vpn = HarmonyVpn(
+        (data) => library.receive(data),
+        () => fail('unexpected local fallback'),
+        reconnect: next.open,
+        onReconnect: () {
+          if (frames.generation == null) return;
+          frames.disconnect(HarmonySessionChange.handoff);
+          frames.connect();
+        },
+      );
+      library = HarmonyLibrary(vpn);
+      addTearDown(() async {
+        await client.close();
+        await frames.close();
+        vpn.detach();
+      });
+      await first.join(vpn);
+      frames.connect();
+      Future<void> hello(_VpnPeer peer) async {
+        final ready = client.ready();
+        await Future<void>.delayed(Duration.zero);
+        final request = jsonDecode(peer.requests.single) as Map;
+        expect(request['method'], 'core.hello');
+        final reply = jsonEncode({
+          'jsonrpc': '2.0',
+          'id': request['id'],
+          'result': helloBody,
+        });
+        peer.send('event $reply');
+        await ready;
+      }
+
+      Future<void> rejected() => expectLater(
+        client.callReady('core.capabilities', decode: (value) => value),
+        throwsA(
+          isA<CoreMethodException>().having(
+            (e) => e.code,
+            'code',
+            'transport_error',
+          ),
+        ),
+      );
+
+      await hello(first);
+      final pending = rejected();
+      vpn.setVisible(false);
+      if (writeFirst) {
+        first.rejectWrites = true;
+      } else {
+        await first.input.close();
+      }
+      await rejected();
+      expect(frames.generation, 1);
+      expect(client.pendingCount, 1);
+      expect(first.input.isClosed, isTrue);
+      vpn.setVisible(true);
+      await rejected();
+      next.send('ready true');
+      await pending;
+      expect(client.pendingCount, 0);
+      expect(frames.generation, 2);
+      await hello(next);
+      expect(disconnects, [HarmonySessionChange.handoff]);
+      expect(client.readyGeneration, 2);
+      vpn.detach();
+      await rejected();
+      expect(frames.generation, isNull);
+      expect(disconnects.last, isA<StateError>());
+    });
+  }
 
   group('Harmony VPN screen lock', () {
     const call = '1';

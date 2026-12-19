@@ -162,6 +162,31 @@ export default class HarmonyVpn extends VpnExtensionAbility {
   onCreate(): void {
     if (deviceInfo.sdkApiVersion < 22) return;
     hilog.info(0, 'HMClash', 'VPN extension created');
+    this.sessionFile = this.context.filesDir + '/harmony-vpn-id';
+    this.releasePrevious().catch(() => {
+      hilog.warn(0, 'HMClash', 'VPN previous interface cleanup unavailable');
+    }).then(() => {
+      if (!this.destroyed) this.startHost();
+    });
+  }
+
+  private async releasePrevious(): Promise<void> {
+    if (!fs.accessSync(this.sessionFile)) return;
+    const previous = fs.readTextSync(this.sessionFile);
+    if (!previous) return;
+    const vpn = vpnExtension.createVpnConnection(this.context);
+    await vpn.destroy(previous);
+    this.forgetInterface(previous);
+    hilog.info(0, 'HMClash', 'VPN previous interface released');
+  }
+
+  private forgetInterface(id: string): void {
+    if (fs.accessSync(this.sessionFile) && fs.readTextSync(this.sessionFile) === id) {
+      fs.unlinkSync(this.sessionFile);
+    }
+  }
+
+  private startHost(): void {
     const host: HostStart = {
       home: this.context.filesDir, version: deviceInfo.sdkApiVersion, physicalNet: 0, resolvers: ''
     };
@@ -292,18 +317,6 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     const vpn = vpnExtension.createVpnConnection(this.context);
     this.vpn = vpn;
     this.vpnId = undefined;
-    this.sessionFile = home + '/harmony-vpn-id';
-    if (fs.accessSync(this.sessionFile)) {
-      const previous = fs.readTextSync(this.sessionFile);
-      if (previous) {
-        try {
-          await vpn.destroy(previous);
-        } catch (_) {
-          hilog.warn(0, 'HMClash', 'VPN previous interface already unavailable');
-        }
-      }
-      fs.unlinkSync(this.sessionFile);
-    }
     if (!options.ipv6) {
       this.vpnId = await vpn.generateVpnId();
       config.vpnId = this.vpnId;
@@ -339,9 +352,7 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     if (!this.created || !this.vpn) return;
     if (this.vpnId) {
       await this.vpn.destroy(this.vpnId);
-      if (fs.accessSync(this.sessionFile) && fs.readTextSync(this.sessionFile) === this.vpnId) {
-        fs.unlinkSync(this.sessionFile);
-      }
+      this.forgetInterface(this.vpnId);
     } else {
       await this.vpn.destroy();
     }

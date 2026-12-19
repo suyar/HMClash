@@ -110,7 +110,9 @@ class HarmonyVpn {
     this.onReconnect,
     this.claimLocal,
     this.onReset,
+    this.releaseOrphan,
   });
+  final Future<bool> Function()? releaseOrphan;
   final void Function()? onReconnect;
   final void Function()? onReset;
   final bool Function()? claimLocal;
@@ -140,6 +142,7 @@ class HarmonyVpn {
 
   HarmonyVpnStream? _socket;
   Completer<bool>? _recovery;
+  var _cleanupRequested = false;
   var _waitingForResume = false;
   var _visible = true;
   String? _status;
@@ -277,6 +280,7 @@ class HarmonyVpn {
       return;
     }
     if (_recovery != null) return;
+    _cleanupRequested = false;
     _recovery = Completer<bool>();
     unawaited(_recover(_recovery!));
   }
@@ -284,7 +288,8 @@ class HarmonyVpn {
   Future<void> _recover(Completer<bool> attempt) async {
     final previous = _host;
     final hadTunnel = _startedAt != null;
-    for (var i = 0; i < 3; i++) {
+    final retries = _cleanupRequested ? 10 : 3;
+    for (var i = 0; i < retries; i++) {
       if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 300));
       if (_recovery != attempt) return;
       if (!_visible) {
@@ -315,6 +320,20 @@ class HarmonyVpn {
       await Future<void>.delayed(const Duration(seconds: 1));
       if (_recovery == attempt) unawaited(_recover(attempt));
       return;
+    }
+    if (hadTunnel && !_cleanupRequested && releaseOrphan != null) {
+      try {
+        final requested = await releaseOrphan!();
+        if (_recovery != attempt) return;
+        _cleanupRequested = requested;
+      } on Exception {
+        if (_recovery != attempt) return;
+        _cleanupRequested = true;
+      }
+      if (_cleanupRequested || !_visible) {
+        unawaited(_recover(attempt));
+        return;
+      }
     }
     _recovery = null;
     attempt.complete(false);
@@ -358,13 +377,18 @@ class HarmonyVpn {
   }
 
   bool sendFrame(Uint8List bytes) {
+    // Returning false retires the session before the reconnect can hand it off.
+    if (_recovery != null) throw StateError('The Harmony Core is reconnecting');
     final socket = _socket;
     if (socket == null) return false;
     try {
       socket.write('${utf8.decode(bytes)}\n');
       return true;
     } on StateError {
-      return false;
+      if (reconnect == null) return false;
+      _lost(socket);
+      socket.close();
+      rethrow;
     }
   }
 
@@ -428,6 +452,21 @@ class HarmonyVpn {
 
   static Future<File> _preference() async =>
       File('${(await HarmonyHost.directory('cache')).path}/concord-host');
+
+  Future<bool> releaseSavedInterface() async {
+    final attempt = _recovery;
+    final files = await HarmonyHost.directory('files');
+    final saved = await File('${files.path}/harmony-vpn-id').exists();
+    if (!saved || !_visible || attempt == null || attempt != _recovery) {
+      return false;
+    }
+    // Only a VpnExtensionContext can release the saved ID. Never remount here.
+    yieldCore();
+    await HarmonyHost.channel
+        .invokeMethod<void>('startVpn')
+        .timeout(const Duration(seconds: 3));
+    return true;
+  }
 
   Future<void> restoreHost() async {
     if (!enabled || await attach()) return;

@@ -92,6 +92,7 @@ class Service {
     reconnect: HarmonyVpn.open,
     onReconnect: _switchSession,
     claimLocal: HarmonyVpn.claimCore,
+    releaseOrphan: () => _vpn.releaseSavedInterface(),
     onReset: () {
       if (!tunnelActive) {
         runningOptions = null;
