@@ -137,6 +137,23 @@ type control struct {
 }
 
 var engine atomic.Pointer[control]
+var historySession *session
+
+func startHistory(home string) *usageStore {
+	c := &control{replies: make(chan response, 4)}
+	c.session = openSession(c.receive)
+	if c.session == nil {
+		return nil
+	}
+	if _, ok := c.call("core.hello", object{"protocol": object{"min": 1, "max": 1}, "client": object{"name": "hmclash", "version": "1"}}); !ok {
+		closeSession(c.session)
+		return nil
+	}
+	historySession = c.session
+	store := newUsageStore(home, c.call)
+	go store.run()
+	return store
+}
 
 func (c *control) sample(index int, raw json.RawMessage) {
 	if len(raw) > 0 && raw[0] == '[' {
@@ -197,16 +214,24 @@ func (c *control) call(method string, params any) (json.RawMessage, bool) {
 	b, err := json.Marshal(object{"jsonrpc": "2.0", "method": method, "id": c.sequence, "params": params})
 	code := -1
 	if err == nil && sendFrame(c.session, b) {
-		select {
-		case r := <-c.replies:
-			if r.ID == c.sequence && r.Error == nil {
-				return r.Result, true
-			}
-			if r.Error != nil {
+		timer := time.NewTimer(15 * time.Second)
+		defer timer.Stop()
+	wait:
+		for {
+			select {
+			case r := <-c.replies:
+				if r.ID != c.sequence {
+					continue
+				}
+				if r.Error == nil {
+					return r.Result, true
+				}
 				code = r.Error.Code
+				break wait
+			case <-timer.C:
+				code = -2
+				break wait
 			}
-		case <-time.After(15 * time.Second):
-			code = -2
 		}
 	}
 	reportFailure(method, code)
@@ -337,8 +362,15 @@ func unmountTunnel(c *control) bool {
 }
 
 func stopEngine() {
+	if historySession != nil {
+		if owner := currentOwner.Load(); owner != nil && owner.history != nil {
+			owner.history.close()
+		}
+		closeSession(historySession)
+		historySession = nil
+	}
 	if c := engine.Swap(nil); c != nil {
-		if tunnelSince.Load() > 0 {
+		if runtimeState.mounted() {
 			unmountTunnel(c)
 		}
 		c.call("engine.stop", object{})

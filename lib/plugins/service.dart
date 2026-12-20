@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:fl_clash/plugins/harmony_library.dart';
-import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/api/channels/ffi_channel.dart';
 import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/mobile_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -67,7 +66,7 @@ abstract mixin class ServiceListener {
   void onUsageKept() {}
 }
 
-class Service {
+class Service implements MobileService {
   static Service? _instance;
   late MethodChannel methodChannel;
 
@@ -76,72 +75,10 @@ class Service {
   framesFactory = FfiFrameChannel.new;
 
   /// The frames of the Core's JSON-RPC session.
-  late final SessionFrameChannel frames = system.isHarmony
-      ? FfiFrameChannel(library: () => _library)
-      : framesFactory(onSession: _attachSession);
-
-  late final HarmonyLibrary _library = HarmonyLibrary(_vpn);
-  late final HarmonyVpn _vpn = HarmonyVpn(
-    (frame) => _library.receive(frame),
-    () {
-      runningOptions = null;
-      unawaited(_vpn.forgetHost());
-      _switchSession();
-      onHarmonyStopped?.call();
-    },
-    reconnect: HarmonyVpn.open,
-    onReconnect: _switchSession,
-    claimLocal: HarmonyVpn.claimCore,
-    releaseOrphan: () => _vpn.releaseSavedInterface(),
-    onReset: () {
-      if (!tunnelActive) {
-        runningOptions = null;
-        onHarmonyStopped?.call();
-      }
-    },
+  @override
+  late final SessionFrameChannel frames = framesFactory(
+    onSession: _attachSession,
   );
-  void Function()? onHarmonyStopped;
-  void Function()? onHarmonySession;
-  SetupParams? appliedSetup;
-  VpnOptions? runningOptions;
-  bool get harmonyHosted => system.isHarmony && _vpn.active;
-  bool get tunnelActive => harmonyHosted && _vpn.startedAt != null;
-  DateTime? get tunnelStarted => _vpn.startedAt;
-  Future<HarmonyApplications> harmonyApplications() => _vpn.applications();
-  Future<bool> reloadHarmonyCatalog() => _vpn.reloadCatalog();
-  void setHarmonyVisible(bool visible) => _vpn.setVisible(visible);
-  void setHarmonyStatus(List<String> values) => _vpn.configureStatus(values);
-
-  void _switchSession() {
-    if (frames.generation == null) return;
-    frames.disconnect(HarmonySessionChange.handoff);
-    frames.connect();
-    onHarmonySession?.call();
-  }
-
-  Future<void> hostHarmony() async {
-    if (harmonyHosted) return;
-    frames.disconnect(HarmonySessionChange.handoff);
-    HarmonyVpn.yieldCore();
-    try {
-      await _vpn.startHost();
-    } finally {
-      frames.connect();
-      onHarmonySession?.call();
-    }
-  }
-
-  Future<void> startHarmony(VpnOptions options) async {
-    if (tunnelActive) return;
-    await _vpn.mount(options);
-    runningOptions = options;
-  }
-
-  Future<void> stopHarmony() async {
-    if (!tunnelActive) return;
-    await _vpn.changeTunnel(null);
-    runningOptions = null;
-  }
 
   final ObserverList<ServiceListener> _listeners =
       ObserverList<ServiceListener>();
@@ -200,6 +137,9 @@ class Service {
   }
 
   factory Service() {
+    if (system.isHarmony) {
+      throw UnsupportedError('Android service is unavailable on HarmonyOS');
+    }
     _instance ??= Service._internal();
     return _instance!;
   }
@@ -296,11 +236,8 @@ class Service {
   Future<void> cancel(int revision) =>
       methodChannel.invokeMethod<void>('cancel', {'revision': revision});
 
+  @override
   Future<String> init() async {
-    if (system.isHarmony) {
-      if (HarmonyVpn.enabled) await _vpn.restoreHost();
-      return '';
-    }
     return await methodChannel.invokeMethod<String>('init') ?? '';
   }
 
@@ -319,7 +256,6 @@ class Service {
   }
 
   Future<String> syncState(SharedState state) async {
-    if (system.isHarmony) return '';
     return await methodChannel.invokeMethod<String>(
           'syncState',
           json.encode(state),
@@ -329,6 +265,7 @@ class Service {
 
   Future<void> _recordingSwitch = Future.value();
 
+  @override
   Future<void> setUsageRecording(bool on) {
     final sent = _recordingSwitch.then(
       (_) => methodChannel.invokeMethod<void>('setUsageRecording', on),
@@ -337,19 +274,24 @@ class Service {
     return sent;
   }
 
+  @override
   Future<void> collectUsage() =>
       methodChannel.invokeMethod<void>('collectUsage');
 
+  @override
   Future<List<String>> listUsage() async =>
       await methodChannel.invokeListMethod<String>('listUsage') ?? const [];
 
+  @override
   Future<String> readUsage(String file) async =>
       (await methodChannel.invokeMethod<String>('readUsage', file))!;
 
+  @override
   Future<void> dropUsage(String file) {
     return methodChannel.invokeMethod<void>('dropUsage', file);
   }
 
+  @override
   Future<void> clearUsage() => methodChannel.invokeMethod<void>('clearUsage');
 
   bool get hasListeners {
@@ -365,4 +307,4 @@ class Service {
   }
 }
 
-Service? get service => system.usesMobileCore ? Service() : null;
+Service? get service => system.isAndroid ? Service() : null;

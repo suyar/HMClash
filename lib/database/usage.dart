@@ -146,7 +146,7 @@ class UsageDatabase extends _$UsageDatabase {
   @override
   int get schemaVersion => 1;
 
-  String get _ownApp => system.isAndroid
+  String get _ownApp => system.usesMobileCore
       ? globalState.packageInfo.packageName
       : basename(Platform.resolvedExecutable);
 

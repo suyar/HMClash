@@ -5,6 +5,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:fl_clash/widgets/harmony_app_icon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -406,6 +407,9 @@ class _PackageIconState extends ConsumerState<PackageIcon>
 
   @override
   Widget build(BuildContext context) {
+    if (system.isHarmony && widget.packageName.isNotEmpty) {
+      return HarmonyAppIcon(bundle: widget.packageName, size: widget.size);
+    }
     final icon = this.icon;
     if (icon == null) {
       return SizedBox(width: widget.size, height: widget.size);
@@ -509,6 +513,12 @@ class _OwnPackageIconState extends ConsumerState<OwnPackageIcon>
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
+    if (system.isHarmony && widget.packageName.isNotEmpty) {
+      return widget.builder(
+        context,
+        HarmonyAppIcon(bundle: widget.packageName, size: size),
+      );
+    }
     final icon = this.icon;
     return widget.builder(
       context,

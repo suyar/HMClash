@@ -76,6 +76,11 @@ class SetupAction extends _$SetupAction
       ? null
       : _core.androidService) {
     final service? => _AndroidRun(this, ref, service),
+    null when system.isHarmony && !ref.read(safeModeProvider) => _HarmonyRun(
+      this,
+      ref,
+      harmonyService,
+    ),
     null => _DesktopRun(this, ref),
   };
 
@@ -83,7 +88,7 @@ class SetupAction extends _$SetupAction
   @protected
   Future<int?> restoreService(bool autoRun) async {
     if (system.isHarmony && !ref.read(safeModeProvider)) {
-      final since = service!.tunnelStarted;
+      final since = harmonyService.tunnelStarted;
       if (since != null) return since.millisecondsSinceEpoch;
       if (bootGuard.takeVpnResume() && ref.read(vpnSettingProvider).enable) {
         return 0;
@@ -94,34 +99,8 @@ class SetupAction extends _$SetupAction
 
   @protected
   Future<void> setListening(bool on) async {
-    if (system.isHarmony) {
-      final host = service!;
-      final options = await ref.read(vpnOptionsProvider.future);
-      if (!on) await bootGuard.setVpnActive(false);
-      if (on && options.enable) {
-        if (!host.tunnelActive) {
-          await _core.startHarmonyVpn(
-            options,
-            () => ref.read(sharedStateProvider),
-          );
-        }
-        await bootGuard.setVpnActive(true);
-        await _core.api.engineStatus();
-        if (const bool.fromEnvironment('HARMONY_TRAFFIC_TEST')) {
-          unawaited(HarmonyHost.verifyTraffic(options.port));
-        }
-        return;
-      }
-      if (host.tunnelActive) await host.stopHarmony();
-      if (on) await bootGuard.setVpnActive(false);
-    }
     if (on) {
       await _core.api.startEngine();
-      if (system.isHarmony && HarmonyHost.loopbackTest) {
-        await HarmonyHost.checkListener(
-          (await ref.read(vpnOptionsProvider.future)).port,
-        );
-      }
     } else {
       await _core.api.stopEngine();
     }
@@ -282,7 +261,9 @@ class SetupAction extends _$SetupAction
   }
 
   _RunRequest _beginRun(_RunRequest run) {
-    if (run.running && run.revision == null) _dispatch.claim(run);
+    if ((run.running && run.revision == null) || _dispatch is _HarmonyRun) {
+      _dispatch.claim(run);
+    }
     _restoring = null;
     _latestRunRequest = run;
     _resumeOnRestart = false;
@@ -500,14 +481,11 @@ class SetupAction extends _$SetupAction
 
   Future<void> restartVpn(VpnRestartTarget target) async {
     if (system.isHarmony) {
-      final host = service!;
-      if (host.frames.generation != target.id.generation ||
-          host.tunnelStarted?.millisecondsSinceEpoch != target.id.serial ||
-          ref.read(vpnOptionsProvider).value != target.options) {
-        return;
+      final dispatch = _dispatch;
+      final run = _latestRunRequest;
+      if (dispatch is _HarmonyRun && run != null) {
+        await dispatch.restart(run, target);
       }
-      final stop = _RunRequest(phase: _DispatchPhase.stop);
-      if (await _run(stop) && _isCurrent(stop)) await setRunning(true);
       return;
     }
     final dispatch = _dispatch;

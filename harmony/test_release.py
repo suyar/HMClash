@@ -2,9 +2,36 @@ import json
 import unittest
 
 from concord_build import dns_handoff
+from platform_check import check_isolation, check_payload, check_source
 from release import LOCK, ROOT, review_queue
 from stage import APP_PICKER_PERMISSION, branded_locale, entry_manifest
 from traffic import verify_trial
+
+
+class PlatformTest(unittest.TestCase):
+    def test_current_sources(self):
+        check_isolation(ROOT)
+
+    def test_android_entry_points(self):
+        for source in ["import 'package:fl_clash/plugins/service.dart';",
+                       "import 'service.dart';", 'app?.getPackages()', 'app!.getPackageLabel(id)',
+                       'app?.requestInstalledAppsPermission()', 'app?.setBootRestore(true)',
+                       'AndroidManager(child: view)', 'App().initShortcuts()',
+                       'ref.watch(androidServiceViewProvider)',
+                       "const MethodChannel('$packageName/service')"]:
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                check_source('lib/manager/harmony_manager.dart', source)
+        check_source('lib/plugins/harmony.dart', "const MethodChannel('flclash/harmony')")
+        with self.assertRaises(ValueError):
+            check_source('lib/providers/actions/usage.dart', 'return Service();')
+
+    def test_packaged_content(self):
+        check_payload(['libs/arm64-v8a/libapp.so'], [{'name': 'ohos.permission.INTERNET'}])
+        for path in ['classes.dex', 'assets/old.APK', 'AndroidManifest.xml', 'lib/test.aar']:
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                check_payload([path], [])
+        with self.assertRaises(ValueError):
+            check_payload([], [{'name': 'android.permission.INTERNET'}])
 
 
 class ReviewTest(unittest.TestCase):

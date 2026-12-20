@@ -12,6 +12,7 @@ import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_service_state.dart';
 
 typedef _Post =
     Pointer<NativeFunction<Int8 Function(Int64, Pointer<Dart_CObject>)>>;
@@ -53,10 +54,11 @@ class HarmonyVpn {
     return [...routes, ...missing];
   }
 
-  int? _host;
-  int? get hostGeneration => active ? _host : null;
-  DateTime? _startedAt;
-  DateTime? get startedAt => active ? _startedAt : null;
+  final state = HarmonyServiceState();
+  int? get hostGeneration => active ? state.host : null;
+  DateTime? get startedAt => active ? state.startedAt : null;
+  int _serial = 0;
+  bool _changing = false;
 
   static int effectiveMtu(int mtu) =>
       mtu == 0 ? maxMtu : mtu.clamp(minTunMtu, maxMtu);
@@ -214,25 +216,10 @@ class HarmonyVpn {
             if (line.startsWith('ready ') && !ready.isCompleted) {
               try {
                 final value = jsonDecode(line.substring(6));
-                final host = value is Map ? value['host'] : null;
-                final stamp = value is Map
-                    ? value['tunnel']
-                    : value == true
-                    ? 0
-                    : value;
-                if (value is Map && (host is! int || host <= 0)) {
+                if (!state.observe(value, handshake: true)) {
                   throw const FormatException();
                 }
-                if (stamp is! int ||
-                    stamp < 0 ||
-                    stamp > DateTime.now().millisecondsSinceEpoch) {
-                  throw const FormatException();
-                }
-                _host = host as int?;
-                _startedAt = stamp == 0
-                    ? null
-                    : DateTime.fromMillisecondsSinceEpoch(stamp);
-              } on FormatException {
+              } catch (_) {
                 closed();
                 return;
               }
@@ -271,6 +258,7 @@ class HarmonyVpn {
     _socket = null;
     final release = _pending.remove('release');
     _failPending();
+    state.disconnected(recovering: release == null && reconnect != null);
     if (release != null) {
       release.complete(Uint8List(0));
       return;
@@ -286,8 +274,8 @@ class HarmonyVpn {
   }
 
   Future<void> _recover(Completer<bool> attempt) async {
-    final previous = _host;
-    final hadTunnel = _startedAt != null;
+    final previous = state.host;
+    final hadTunnel = state.startedAt != null;
     final retries = _cleanupRequested ? 10 : 3;
     for (var i = 0; i < retries; i++) {
       if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -306,7 +294,7 @@ class HarmonyVpn {
         _recovery = null;
         attempt.complete(true);
         onReconnect?.call();
-        if (_host != previous || (hadTunnel && _startedAt == null)) {
+        if (state.host != previous || (hadTunnel && state.startedAt == null)) {
           onReset?.call();
         }
         return;
@@ -336,6 +324,7 @@ class HarmonyVpn {
       }
     }
     _recovery = null;
+    state.disconnected(recovering: false);
     attempt.complete(false);
     onStopped();
   }
@@ -356,12 +345,20 @@ class HarmonyVpn {
   Future<void> _checkConnection(HarmonyVpnStream socket) async {
     const ping = '0';
     // The host serializes these operations with ping. Each has its own timeout.
-    if (_pending.containsKey('mount') || _pending.containsKey('unmount')) {
+    if (_changing) {
       return;
     }
     if (_pending.containsKey(ping)) return;
     try {
-      await check(ping, timeout: const Duration(seconds: 3));
+      if (state.versioned) {
+        final before = state.startedAt;
+        await refresh();
+        if (before != null && state.startedAt == null && !_changing) {
+          onReset?.call();
+        }
+      } else {
+        await check(ping, timeout: const Duration(seconds: 3));
+      }
     } catch (_) {
       if (!_visible || _socket?.bytes != socket.bytes) return;
       _lost(socket);
@@ -446,7 +443,43 @@ class HarmonyVpn {
       socket.write('$message\n');
       return await reply.future.timeout(timeout);
     } finally {
-      _pending.remove(id);
+      if (_pending[id] == reply) _pending.remove(id);
+    }
+  }
+
+  Future<void> refresh() async {
+    final socket = _socket;
+    if (socket == null || !state.versioned) return;
+    final key = 'snapshot:${++_serial}';
+    final bytes = await _request(socket, key, key, const Duration(seconds: 4));
+    if (_socket != socket) return;
+    state.observe(jsonDecode(utf8.decode(bytes)));
+  }
+
+  Future<void> waitUntilSettled() async {
+    if (_recovery case final attempt?) await attempt.future;
+    for (var i = 0; state.changing && i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await refresh();
+    }
+    if (state.changing) throw StateError('VPN transition pending');
+  }
+
+  Future<void> history(String action) async {
+    final socket = _socket;
+    if (socket == null) {
+      if (active) throw StateError('VPN reconnecting');
+      return;
+    }
+    final key = 'history:${++_serial}';
+    final result = await _request(
+      socket,
+      key,
+      '$key $action',
+      const Duration(seconds: 35),
+    );
+    if (utf8.decode(result) != 'true') {
+      throw StateError('VPN usage collection unavailable');
     }
   }
 
@@ -556,6 +589,7 @@ class HarmonyVpn {
     await changeTunnel(
       jsonEncode({
         'trafficTest': const bool.fromEnvironment('HARMONY_TRAFFIC_TEST'),
+        'requested': effectiveOptions(options).effective,
         'vpn': effectiveOptions(options).copyWith(routeAddress: routes),
       }),
     );
@@ -564,21 +598,35 @@ class HarmonyVpn {
   Future<void> changeTunnel(String? options) async {
     final socket = _socket;
     if (socket == null) throw StateError('Concord host disconnected');
+    if (_changing) throw StateError('VPN transition pending');
     final op = options == null ? 'unmount' : 'mount';
-    final bytes = await _request(
-      socket,
-      op,
-      options == null ? op : '$op $options',
-      const Duration(seconds: 45),
-    );
-    if (_socket != socket) throw StateError('Concord host changed');
-    final reply = jsonDecode(utf8.decode(bytes)) as Map;
-    final stamp = reply['tunnel'] as int;
-    _startedAt = stamp == 0 ? null : DateTime.fromMillisecondsSinceEpoch(stamp);
-    if (reply['ok'] != true || (stamp > 0) != (options != null)) {
-      throw MessageException(currentAppLocalizations.vpnServiceStartFailed);
+    final key = state.versioned ? '$op:${++_serial}' : op;
+    _changing = true;
+    try {
+      final bytes = await _request(
+        socket,
+        key,
+        options == null ? key : '$key $options',
+        const Duration(seconds: 45),
+      );
+      if (_socket != socket) throw StateError('Concord host changed');
+      final reply = jsonDecode(utf8.decode(bytes)) as Map;
+      final accepted = state.observe(reply);
+      if (state.changing) await waitUntilSettled();
+      if (!accepted ||
+          reply['ok'] != true ||
+          (state.startedAt != null) != (options != null)) {
+        final reason = state.failure;
+        final message = currentAppLocalizations.vpnServiceStartFailed;
+        throw MessageException(reason == null ? message : '$message ($reason)');
+      }
+      if (state.startedAt != null) _sendStatus();
+    } on TimeoutException {
+      await refresh();
+      rethrow;
+    } finally {
+      _changing = false;
     }
-    if (stamp > 0) _sendStatus();
   }
 
   Future<void> stop() async {
@@ -602,8 +650,7 @@ class HarmonyVpn {
 
   void detach() {
     _status = null;
-    _startedAt = null;
-    _host = null;
+    state.disconnected(recovering: false);
     _generation++;
     _waitingForResume = false;
     _recovery?.complete(false);

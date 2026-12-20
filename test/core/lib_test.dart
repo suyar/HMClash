@@ -6,6 +6,7 @@ import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/lib.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/mobile_service.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -18,6 +19,8 @@ import 'package:mocktail/mocktail.dart';
 import '../helpers/core_mocks.dart';
 import '../helpers/test_profiles.dart';
 import 'api/fake_concord_library.dart';
+
+class _MobileHost extends Mock implements MobileService {}
 
 class _FakeService implements Service {
   @override
@@ -96,6 +99,31 @@ void main() {
     container.dispose();
     await service.frames.close();
   });
+
+  test(
+    'non-Android sessions skip Android configuration on start and restart',
+    () async {
+      final host = _MobileHost();
+      final frames = service.frames;
+      when(() => host.frames).thenReturn(frames);
+      when(host.init).thenAnswer((_) async => '');
+      final mobile = CoreLib.scoped(host, api: api);
+      try {
+        expect(mobile.androidService, isNull);
+        expect((await mobile.start()).outcome, CoreLifecycleOutcome.applied);
+        final generation = frames.generation;
+        expect(generation, isNotNull);
+        expect((await mobile.restart()).outcome, CoreLifecycleOutcome.applied);
+        expect(frames.generation, isNot(generation));
+        expect(container.read(sharedStateProvider.exists), isFalse);
+        expect(container.read(vpnOptionsProvider.exists), isFalse);
+        verify(host.init).called(2);
+      } finally {
+        await mobile.close();
+      }
+      expect(frames.generation, isNull);
+    },
+  );
 
   test('exposes the API it was given', () {
     expect(lib.api, same(api));
@@ -346,16 +374,18 @@ void main() {
       await lib.start();
       service.calls.clear();
 
-      await lib.androidService.start(1);
-      expect(await lib.androidService.stop().$2, isTrue);
+      final android = lib.androidService!;
+      await android.start(1);
+      expect(await android.stop().$2, isTrue);
       expect(service.calls, ['start', 'stop']);
     });
 
     test('neither asks the Core', () async {
       await lib.start();
 
-      await lib.androidService.start(1);
-      await lib.androidService.stop().$2;
+      final android = lib.androidService!;
+      await android.start(1);
+      await android.stop().$2;
 
       verifyZeroInteractions(api);
     });

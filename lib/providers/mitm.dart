@@ -526,7 +526,7 @@ bool mitmChangeOverridesUser(
     MitmNetworkKey.hosts => hosts.containsKey(change.entry),
     MitmNetworkKey.routeExcludeAddress =>
       change.replaces &&
-          !system.isAndroid &&
+          !system.usesMobileCore &&
           overrides.tunOverrideKeys.contains(
             TunOverrideKey.routeExcludeAddress,
           ),
@@ -607,7 +607,7 @@ Future<MitmTakeover> mitmTakeover(Ref ref) async {
           hosts[change.entry!] = name;
         case MitmNetworkKey.nameserverPolicy:
           nameserverPolicy[change.entry!] = name;
-        case MitmNetworkKey.routeExcludeAddress when system.isAndroid:
+        case MitmNetworkKey.routeExcludeAddress when system.usesMobileCore:
           break;
         case final key when change.replaces:
           keys[key] = name;

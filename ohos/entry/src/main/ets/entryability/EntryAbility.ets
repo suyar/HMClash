@@ -377,7 +377,9 @@ export default class EntryAbility extends FlutterAbility implements MethodCallHa
       wifi = capabilities.bearerTypes.includes(connection.NetBearType.BEARER_WIFI);
       vpn = capabilities.bearerTypes.includes(connection.NetBearType.BEARER_VPN);
       const properties = await connection.getConnectionProperties(net);
-      servers = properties.dnses.map((entry: connection.NetAddress) => entry.address);
+      const addresses = properties.dnses.map((entry: connection.NetAddress) => entry.address.trim())
+        .filter((address: string) => address.length > 0);
+      servers = Array.from(new Set<string>(addresses));
     } catch (_) {
       servers = [];
     }

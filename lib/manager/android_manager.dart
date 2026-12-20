@@ -4,13 +4,9 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
-import 'package:fl_clash/plugins/harmony_catalog.dart';
-import 'package:fl_clash/plugins/harmony_catalog_sync.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/banner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AndroidManager extends ConsumerStatefulWidget {
@@ -24,52 +20,9 @@ class AndroidManager extends ConsumerStatefulWidget {
 
 class _AndroidContainerState extends ConsumerState<AndroidManager>
     with ServiceListener {
-  final _catalogSync = HarmonyCatalogSync();
-
   @override
   void initState() {
     super.initState();
-    if (system.isHarmony) {
-      unawaited(harmonyCatalog.load());
-      ref.listenManual(initProvider, (_, ready) {
-        if (!ready || ref.read(safeModeProvider)) return;
-        _catalogSync.listen(
-          reload: () async => await service?.reloadHarmonyCatalog() ?? true,
-          report: (result, applied) {
-            if (!mounted) return;
-            final l = currentAppLocalizations;
-            if (result == null || !applied) {
-              dialogs.showBanner(
-                result == null
-                    ? l.harmonySyncFailed
-                    : l.vpnConfigChangeDetected,
-                level: BannerLevel.warning,
-              );
-              return;
-            }
-            dialogs.showBanner(
-              l.harmonySyncResult(
-                result.added,
-                result.changed,
-                result.removed,
-                result.invalid,
-              ),
-            );
-          },
-        );
-      }, fireImmediately: true);
-      ref.listenManual(
-        appVisibleProvider,
-        (_, visible) => service?.setHarmonyVisible(visible),
-        fireImmediately: true,
-      );
-    }
-    if (system.isHarmony) {
-      service!.onHarmonyStopped = () {
-        if (mounted) unawaited(_recoverHost());
-      };
-      return;
-    }
     ref.listenManual(appSettingProvider.select((state) => state.hidden), (
       prev,
       next,
@@ -135,22 +88,8 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     }, duration: const Duration(seconds: 2));
   }
 
-  Future<void> _recoverHost() async {
-    await globalState.safeRun(() async {
-      final setup = ref.read(setupActionProvider.notifier);
-      await ref.read(coreActionProvider.notifier).initCore();
-      if (!mounted || service!.tunnelActive) return;
-      if (ref.read(isStartProvider)) await setup.setRunning(false);
-      await setup.applyProfile(force: true);
-    });
-  }
-
   @override
   void dispose() {
-    if (system.isHarmony) {
-      service!.onHarmonyStopped = null;
-      _catalogSync.dispose();
-    }
     debouncer.cancel(FunctionTag.reloadPackages);
     if (app?.onPackagesChanged == _reloadPackages) {
       app?.onPackagesChanged = null;

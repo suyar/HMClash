@@ -52,7 +52,10 @@ const _linkChannel = MethodChannel('$packageName/link');
 /// The links Android hands MainActivity. The plugin holds those that come
 /// before `takeLinks` and pushes the rest, holding again any nobody takes.
 @visibleForTesting
-Stream<Uri> androidLinks([MethodChannel channel = _linkChannel]) {
+Stream<Uri> androidLinks([MethodChannel channel = _linkChannel]) =>
+    _mobileLinks(channel);
+
+Stream<Uri> _mobileLinks(MethodChannel channel) {
   late final StreamController<Uri> controller;
   void add(Object? link) {
     final uri = link is String ? Uri.tryParse(link) : null;
@@ -89,7 +92,7 @@ class LinkManager {
   @visibleForTesting
   Stream<Uri> Function() uriLinkStream = () =>
       switch (Platform.operatingSystem) {
-        'ohos' => androidLinks(
+        'ohos' => _mobileLinks(
           const MethodChannel('${HarmonyHost.bundle}/link'),
         ),
         'android' => androidLinks(),

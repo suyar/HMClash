@@ -14,62 +14,19 @@ import 'link.dart';
 import 'path.dart';
 import 'system.dart';
 
+part 'harmony_picker.dart';
+
 class Picker {
-  Picker({bool? isHarmony}) : _isHarmony = isHarmony ?? system.isHarmony;
+  factory Picker({bool? isHarmony}) =>
+      (isHarmony ?? system.isHarmony) ? _HarmonyPicker() : Picker._();
 
-  final bool _isHarmony;
-
-  static final _importDirectory = RegExp(
-    r'^import-[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$',
-  );
-
-  PlatformFile harmonyImport(File copy, Directory temp) {
-    if (!p.equals(copy.parent.parent.path, temp.path) ||
-        !_importDirectory.hasMatch(p.basename(copy.parent.path)) ||
-        p.normalize(copy.path) != copy.path) {
-      throw const FormatException();
-    }
-    return _HarmonyFile(copy);
-  }
-
-  Future<Uint8List?> harmonyBundleFile() async {
-    if (!_isHarmony) return null;
-    final path = await HarmonyHost.channel.invokeMethod<String>(
-      'pickBundleFile',
-    );
-    if (path == null) return null;
-    return consumeHarmonyBundleCopy(File(path));
-  }
-
-  Future<Uint8List> consumeHarmonyBundleCopy(File file) async {
-    if (!RegExp(
-      r'/import-[a-fA-F0-9-]{36}/applications\.txt$',
-    ).hasMatch(file.uri.path)) {
-      throw const FormatException();
-    }
-    try {
-      if (await file.length() > 512 * 1024) throw const FormatException();
-      return await file.readAsBytes();
-    } finally {
-      await file.safeDelete();
-      await file.parent.safeDelete();
-    }
-  }
+  Picker._();
 
   Future<PlatformFile?> pickerFile() async {
-    if (_isHarmony) {
-      final path = await HarmonyHost.channel.invokeMethod<String>('pickFile');
-      return path == null
-          ? null
-          : harmonyImport(File(path), await HarmonyHost.directory('temp'));
-    }
     return FilePicker.pickFile(initialDirectory: await appPath.downloadDirPath);
   }
 
   Future<Uri?> saveFile(String fileName, Uint8List bytes) async {
-    if (_isHarmony) {
-      return _export(fileName, (file) => file.writeAsBytes(bytes, flush: true));
-    }
     final uri = await FilePicker.saveFile(
       fileName: fileName,
       initialDirectory: await appPath.downloadDirPath,
@@ -82,29 +39,8 @@ class Picker {
     return uri;
   }
 
-  Future<Uri?> _export(
-    String fileName,
-    Future<File> Function(File) stage,
-  ) async {
-    final temp = await HarmonyHost.directory('temp');
-    final staging = await temp.createTemp('export-');
-    try {
-      final source = await stage(File(p.join(staging.path, 'data')));
-      final uri = await HarmonyHost.channel.invokeMethod<String>('saveFile', [
-        fileName,
-        source.path,
-      ]);
-      return uri == null ? null : Uri.parse(uri);
-    } finally {
-      await staging.delete(recursive: true);
-    }
-  }
-
   Future<Uri?> saveFileWithPath(String fileName, String localPath) async {
     final localFile = File(localPath);
-    if (_isHarmony) {
-      return _export(fileName, (file) => localFile.rename(file.path));
-    }
     if (!await localFile.exists()) {
       await localFile.create(recursive: true);
     }
@@ -119,15 +55,6 @@ class Picker {
   }
 
   Future<String?> pickerConfigQRCode() async {
-    if (_isHarmony) {
-      final code = await HarmonyHost.channel.invokeMethod<String>('scan');
-      if (code == null) return null;
-      final url = profileUrlFromQrCodes([code]);
-      if (url == null) {
-        throw MessageException(currentAppLocalizations.pleaseUploadValidQrcode);
-      }
-      return url;
-    }
     final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (xFile == null) {
       return null;
@@ -146,33 +73,6 @@ class Picker {
     }
     return url;
   }
-}
-
-final class _HarmonyFile extends PlatformFile {
-  _HarmonyFile(this.file);
-
-  final File file;
-
-  @override
-  Uri get uri => file.uri;
-
-  @override
-  String get name => uri.pathSegments.last;
-
-  @override
-  XFile get xFile => XFile(file.path);
-
-  @override
-  int? lengthSync() => null;
-
-  @override
-  Future<int> length() => file.length();
-
-  @override
-  Future<Uint8List> readAsBytes() => file.readAsBytes();
-
-  @override
-  Stream<Uint8List> readAsByteStream() => file.openRead().cast<Uint8List>();
 }
 
 extension PlatformFileExt on PlatformFile {

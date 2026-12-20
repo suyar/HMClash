@@ -9,7 +9,9 @@ import 'package:path/path.dart';
 import 'package:rust_api/rust_api.dart' show appIconFile;
 
 String appIconIdOf(Metadata metadata) =>
-    metadata.processPath.isNotEmpty ? metadata.processPath : metadata.process;
+    system.isHarmony || metadata.processPath.isEmpty
+    ? metadata.process
+    : metadata.processPath;
 
 /// The share of its square a square icon from [AppIconSource] visibly fills,
 /// measured on what each platform renders: macOS draws every app on Apple's
@@ -28,7 +30,7 @@ double appIconMarginOf(double size, [double? body]) =>
 
 double get hostAppIconBody => system.isMacOS
     ? appIconBodies.macOS
-    : system.isAndroid
+    : system.usesMobileCore
     ? appIconBodies.android
     : system.isWindows
     ? appIconBodies.windows

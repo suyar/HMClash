@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:fl_clash/plugins/service.dart';
+import 'package:fl_clash/plugins/harmony_service_state.dart';
+import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -45,7 +46,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
   @override
   void initState() {
     super.initState();
-    if (system.isHarmony) service!.onHarmonySession = _resumeHarmonyFeeds;
+    if (system.isHarmony) harmonyService.onHarmonySession = _resumeHarmonyFeeds;
     _demand.addListener(_syncConnectionCounters);
     _crashes = _core.crashes.listen(_onCrash);
     ref.read(updatingActionProvider.notifier);
@@ -99,10 +100,10 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     });
     ref.listenManual(appVisibleProvider, (_, visible) {
       _setAway(!visible);
-      if (visible && _usageOn) {
+      if (visible && _usageOn && !_recovering) {
         _collectUsage();
       }
-      _syncUsage();
+      _syncUsage(syncRecording: false);
     }, fireImmediately: true);
     ref.listenManual(
       appSettingProvider.select((state) => state.trafficStatistics),
@@ -131,25 +132,49 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     }, fireImmediately: true);
   }
 
-  /// The Android service takes by its own clock, so the app runs no timer
-  /// there.
-  void _syncUsage() {
-    final android = !ref.read(separateCoreProvider);
+  bool get _recovering =>
+      system.isHarmony &&
+      harmonyService.harmonyState.link == HarmonyLink.recovering;
+
+  /// Hosted cores own the sampling timer even while the UI is suspended.
+  void _syncUsage({bool syncRecording = true}) {
+    if (_recovering) return;
+    final hosted = system.isHarmony
+        ? harmonyService.harmonyHosted
+        : !ref.read(separateCoreProvider);
     final on =
         ref.read(coreStatusProvider) == CoreStatus.connected &&
         ref.read(appSettingProvider).trafficStatistics &&
-        (!android || ref.read(appVisibleProvider));
+        (!hosted || ref.read(appVisibleProvider));
+    if (syncRecording &&
+        system.isHarmony &&
+        hosted &&
+        ref.read(coreStatusProvider) == CoreStatus.connected) {
+      _syncHarmonyHistory();
+    }
     if (on == _usageOn) {
       return;
     }
     _usageOn = on;
     _usageTimer?.cancel();
-    _usageTimer = on && !android
+    _usageTimer = on && !hosted
         ? Timer.periodic(_usageInterval, (_) => _collectUsage())
         : null;
     if (on) {
       _collectUsage();
     }
+  }
+
+  void _syncHarmonyHistory() {
+    final enabled = ref.read(appSettingProvider).trafficStatistics;
+    unawaited(
+      harmonyService.setUsageRecording(enabled).catchError((Object error) {
+        commonPrint.log(
+          'VPN usage switch failed: ${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+      }),
+    );
   }
 
   void _collectUsage() {
@@ -178,6 +203,9 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     if (!mounted || ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }
+    _usageTimer?.cancel();
+    _usageOn = false;
+    _syncUsage();
     ref.read(proxiesActionProvider.notifier).closeGroupsFeed();
     _openFeeds();
     ref.read(commonActionProvider.notifier).refreshTrafficFeed();
@@ -271,7 +299,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
 
   @override
   void dispose() {
-    if (system.isHarmony) service!.onHarmonySession = null;
+    if (system.isHarmony) harmonyService.onHarmonySession = null;
     _demand.removeListener(_syncConnectionCounters);
     unawaited(_crashes?.cancel());
     _closeFeeds();
@@ -475,7 +503,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
         .where((fault) => fault.service == FaultService.tun)
         .firstOrNull;
     if (tunFault == null ||
-        system.isAndroid ||
+        system.usesMobileCore ||
         !ref.read(patchClashConfigProvider).tun.enable) {
       return;
     }

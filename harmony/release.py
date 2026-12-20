@@ -1,4 +1,4 @@
-"""Check the pinned release, index its complete Git trees, or compare a newer tag."""
+"""Verify, index, compare or simulate an upgrade from the locked release."""
 import argparse
 import csv
 from collections import Counter
@@ -9,6 +9,8 @@ import re
 import subprocess
 
 from prepare import ROOT, BUILD
+from platform_check import check_isolation
+from upgrade import plan, write_report
 
 LOCK = json.loads((ROOT / 'harmony/release.json').read_text(encoding='utf8'))
 
@@ -18,6 +20,7 @@ def git(*args, repo=ROOT):
 
 
 def verify():
+    check_isolation(ROOT)
     tag = LOCK['tag']
     if not re.fullmatch(r'hmclash/' + re.escape(tag) + r'(?:\+\d+(?:-[a-zA-Z0-9.-]+)?)?', LOCK['releaseTag']):
         raise ValueError('HMClash releaseTag does not match the FlClash baseline')
@@ -120,7 +123,8 @@ def compare():
     if current['draft'] or current['prerelease'] or not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
         raise ValueError('Review unexpected release metadata')
     ref = 'refs/harmony/releases/' + tag
-    git('fetch', '--no-tags', 'https://github.com/' + LOCK['upstream'] + '.git',
+    git('fetch', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules',
+        'https://github.com/' + LOCK['upstream'] + '.git',
         'refs/tags/' + tag + ':' + ref)
     commit = git('rev-parse', ref + '^{commit}').decode().strip()
     if tag == LOCK['tag'] and commit != LOCK['commit']:
@@ -131,9 +135,30 @@ def compare():
     print(tag, commit, len(diff.splitlines()), 'changes')
     print(git('diff', LOCK['commit'], commit, '--', '.gitmodules', 'pubspec.yaml',
               'build_config.yaml', *LOCK['submodules']).decode())
+    return tag, commit
+
+
+def upgrade_plan():
+    try:
+        tag, target = compare()
+        report = plan(ROOT, LOCK['commit'], target, tag)
+        write_report(report, BUILD)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, RuntimeError) as error:
+        print('Upgrade simulation failed. Disregard previous reports.', error)
+        raise SystemExit(3) from error
+    print('Simulated HEAD:', report['head'], 'target:', tag,
+          'overlaps:', report['overlap_count'], 'conflict paths:', len(report['conflicts']),
+          'risk:', report['risk_counts'])
+    print('See .build/upgrade.md and .build/upgrade.json')
+    if report['has_conflicts']:
+        raise SystemExit(1)
+    if report['blockers']:
+        print('Review outstanding prerequisites in the report. No merge performed.')
+        raise SystemExit(2)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['verify', 'index', 'compare'])
-    {'verify': verify, 'index': index, 'compare': compare}[parser.parse_args().action]()
+    actions = {'verify': verify, 'index': index, 'compare': compare, 'plan': upgrade_plan}
+    parser.add_argument('action', choices=actions)
+    actions[parser.parse_args().action]()

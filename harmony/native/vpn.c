@@ -7,7 +7,7 @@
 extern int HMHost(char *value, uintptr_t resolver);
 extern int HMTunnel(int fd, char *value);
 extern int HMTunState(void);
-extern void HMComplete(uint32_t id, int ok, int mounted);
+extern int HMComplete(uint32_t id, int ok, int mounted, const char *reason);
 extern void HMOwnerReply(uint32_t id, char *result);
 
 typedef struct {
@@ -115,19 +115,21 @@ static napi_value tun_state(napi_env env, napi_callback_info info) {
 }
 
 static napi_value complete(napi_env env, napi_callback_info info) {
-    napi_value args[3], result;
-    size_t count = 3;
+    napi_value args[4], result;
+    size_t count = 4;
+    char reason[96];
+    size_t size;
     uint32_t id;
     bool ok, mounted;
-    if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
+    if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 4 ||
+        napi_get_value_string_utf8(env, args[3], reason, sizeof(reason), &size) != napi_ok ||
         napi_get_value_uint32(env, args[0], &id) != napi_ok ||
         napi_get_value_bool(env, args[1], &ok) != napi_ok ||
         napi_get_value_bool(env, args[2], &mounted) != napi_ok) {
         napi_throw_type_error(env, NULL, "Invalid tunnel result");
         return NULL;
     }
-    HMComplete(id, ok, mounted);
-    napi_get_undefined(env, &result);
+    napi_get_boolean(env, HMComplete(id, ok, mounted, reason) != 0, &result);
     return result;
 }
 

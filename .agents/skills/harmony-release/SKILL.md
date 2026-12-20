@@ -1,13 +1,17 @@
 ---
 name: harmony-release
-description: Use when porting, comparing or validating an upstream FlClash release for HMClash on HarmonyOS, including real-device regression checks and release upgrades.
+description: Use for HMClash HarmonyOS upgrades, FlClash release comparisons, simulated merges, conflict and risk reports, release builds and real-device regression checks.
 ---
 
 Read AGENTS.md, harmony/RELEASE.md, harmony/COMPATIBILITY.md, harmony/PLAN.md and harmony/release.json. Keep upstream tags immutable and match each gitlink to the selected upstream tree. Use the original FlClash sources, Huawei SDK declarations and actual hardware. Exclude other app ports and neighboring checkouts as references.
 
 Choose the release path before merging. For a same-version revision, preserve the baseline, version name and version code. Increment the numeric revision in releaseTag, update the README links and skip the upstream merge. For an upgrade, follow the tag verification and merge steps in harmony/RELEASE.md. Check for renamed or removed submodules and asset paths before updating the overlays. Never advance the baseline just because compare found a newer tag.
 
-Run `python harmony/release.py verify`, `index` and `compare` from the repository root. The index reads every pinned blob. Use its platform and interaction line numbers as leads. Track manual review and device evidence separately. Compare uses the upstream latest stable release and writes .build/upstream.diffstat without merging or advancing the baseline.
+Run `python harmony/release.py verify`, then `python harmony/release.py index` and `python harmony/release.py plan` from the repository root. The index reads every pinned blob. Use its platform and interaction line numbers as leads. Track manual review and device evidence separately. Plan includes compare and simulates the latest stable tag against committed HEAD using Git merge-tree. For an assessment alone, stop after reporting the results. Preserve the user's working files and index.
+
+Read the fresh .build/upgrade.md and .build/upgrade.json. Verify the reported HEAD, baseline and target against Git before acting. Distinguish shared edits, Git conflicts and path-based risks. Report blockers, impacted areas and the recommended checks. Treat a failed command without fresh reports as an error. See harmony/RELEASE.md section 1 for exit codes. Re-run after resolving dirty state or changing the base. Never include uncommitted files by automatically committing or stashing them. If the target is already merged, skip the merge.
+
+Before an authorized upgrade, inspect both ends of renames and all high-risk paths, including changed gitlinks. Plan does not inspect submodule internals. Resolve reported conflicts in the actual upgrade only when requested. Verify the resulting work independently of simulation. Run `python harmony/test_upgrade.py` when changing the planner.
 
 Use `ohos` as the long-lived default branch and the source of all new HarmonyOS releases. Keep `main` aligned with upstream FlClash. Preserve uncommitted work and existing tags. Start with a clean, up-to-date `ohos`. Fetch the upstream stable tag `v<version>`, verify its commit against the comparison result, then merge the tag into `ohos` with `git merge --no-ff`. Keep existing Harmony changes when resolving conflicts.
 

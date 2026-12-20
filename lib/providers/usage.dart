@@ -3,11 +3,14 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/search.dart';
+import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/database/usage.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/usage_period.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/plugins/harmony_catalog.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -25,11 +28,27 @@ String? usableLabel(String? label) {
   return text == null || text.isEmpty ? null : text;
 }
 
-/// Only Android records an app by package name, which has a label to show.
+@riverpod
+Future<Map<String, String>> harmonyUsageLabels(Ref ref) async {
+  void changed() => ref.invalidateSelf();
+  harmonyCatalog.addListener(changed);
+  ref.onDispose(() => harmonyCatalog.removeListener(changed));
+  return {
+    ...await harmonyAppLabels.load(),
+    for (final entry in harmonyCatalog.value.entries)
+      entry.key: ?usableLabel(entry.value.label),
+    HarmonyHost.bundle: HarmonyHost.appName,
+  };
+}
+
 @riverpod
 Future<String?> appLabel(Ref ref, String name) async {
   if (name.isEmpty) {
     return null;
+  }
+  if (system.isHarmony) {
+    final labels = await ref.watch(harmonyUsageLabelsProvider.future);
+    return usableLabel(labels[name]);
   }
   try {
     return usableLabel(await app?.getPackageLabel(name));

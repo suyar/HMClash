@@ -1,4 +1,6 @@
 import 'package:fl_clash/application.dart';
+import 'package:fl_clash/manager/harmony_manager.dart';
+import 'package:fl_clash/manager/tile_manager.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/manager/manager.dart';
 import 'package:flutter/widgets.dart';
@@ -16,6 +18,8 @@ Widget? _childOf(Widget widget) {
     HotKeyManager(:final child) => child,
     ProxyManager(:final child) => child,
     AndroidManager(:final child) => child,
+    HarmonyManager(:final child) => child,
+    TileManager(:final child) => child,
     AppStateManager(:final child) => child,
     CoreManager(:final child) => child,
     ConnectivityManager(:final child) => child,
@@ -81,6 +85,27 @@ void main() {
       ConnectivityManager,
       VpnManager,
     ]);
+  });
+
+  test('Harmony owns recovery and controls without an Android manager', () {
+    final root = buildManagerStack(
+      isDesktop: false,
+      isHarmony: true,
+      onConnectivityChanged: (_) async {},
+      child: _leaf,
+    );
+    expect(_chainFrom(root), [
+      AppEnvManager,
+      LocaleManager,
+      ThemeManager,
+      HarmonyManager,
+      TileManager,
+      AppStateManager,
+      CoreManager,
+      ConnectivityManager,
+      VpnManager,
+    ]);
+    expect(_innermostChildOf(root), same(_leaf));
   });
 
   test('desktop-only managers never appear on mobile', () {

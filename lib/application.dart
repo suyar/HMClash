@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fl_clash/manager/harmony_manager.dart';
 import 'package:fl_clash/manager/tile_manager.dart';
 import 'package:fl_clash/bootstrap.dart';
 import 'package:fl_clash/common/common.dart';
@@ -25,6 +26,7 @@ import 'pages/pages.dart';
 
 Widget buildManagerStack({
   required bool isDesktop,
+  bool? isHarmony,
   required Future<void> Function(NetworkState state) onConnectivityChanged,
   Stream<ProcessSignal>? terminateSignals,
   required Widget child,
@@ -47,7 +49,9 @@ Widget buildManagerStack({
             child: HotKeyManager(child: ProxyManager(child: state)),
           ),
         )
-      : AndroidManager(child: system.isHarmony ? TileManager(child: state) : state);
+      : (isHarmony ?? system.isHarmony)
+      ? HarmonyManager(child: TileManager(child: state))
+      : AndroidManager(child: state);
   return AppEnvManager(
     child: LocaleManager(child: ThemeManager(child: platformState)),
   );
@@ -88,7 +92,7 @@ class ApplicationState extends ConsumerState<Application> {
       }
       _autoUpdateProfilesTask();
       _initLink();
-      if (!safeModeBuild) {
+      if (system.isAndroid && !safeModeBuild) {
         unawaited(app?.initShortcuts());
       }
     });

@@ -70,11 +70,14 @@ class MitmModuleView extends ConsumerWidget {
   String? _systemTip(AppLocalizations appLocalizations, String? target) {
     final current = switch (true) {
       _ when system.isMacOS => 'mac',
+      _ when system.isHarmony => 'ohos',
       _ when system.isAndroid => 'android',
       _ when system.isWindows => 'windows',
       _ => 'linux',
     };
-    if (target == null || target.toLowerCase().contains(current)) {
+    if (target == null ||
+        target.toLowerCase().contains(current) ||
+        (system.isHarmony && target.toLowerCase().contains('harmonyos'))) {
       return null;
     }
     return appLocalizations.mitmModuleSystemTip(target);

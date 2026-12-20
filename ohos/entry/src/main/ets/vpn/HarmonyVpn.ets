@@ -136,7 +136,9 @@ export default class HarmonyVpn extends VpnExtensionAbility {
   private async readResolvers(net: connection.NetHandle): Promise<string> {
     if (net.netId <= 0) return '';
     const properties = await connection.getConnectionProperties(net);
-    return properties.dnses.map((entry: connection.NetAddress) => entry.address).join(',');
+    const servers = properties.dnses.map((entry: connection.NetAddress) => entry.address.trim())
+      .filter((address: string) => address.length > 0);
+    return Array.from(new Set<string>(servers)).join(',');
   }
 
   private async refreshNetwork(sequence: number, retry: number = 0): Promise<void> {
@@ -226,11 +228,12 @@ export default class HarmonyVpn extends VpnExtensionAbility {
     const id = Number(query.substring(7, end));
     const command = query.substring(end + 1);
     if (this.changing) {
-      nativeVpn.complete(id, false, this.mounted);
+      nativeVpn.complete(id, false, this.mounted, 'busy');
       return;
     }
     this.changing = true;
     let ok = false;
+    let reason = '';
     try {
       if (command === 'unmount') {
         if (this.mounted) {
@@ -250,11 +253,23 @@ export default class HarmonyVpn extends VpnExtensionAbility {
       }
       ok = true;
     } catch (error) {
+      reason = this.stage + ' ' + String((error as BusinessError).code ?? -1);
       hilog.error(0, 'HMClash', 'VPN %{public}s failed %{public}d', this.stage, (error as BusinessError).code ?? -1);
       if (!this.mounted) await this.destroyInterface().catch(() => {});
     } finally {
+      if (!nativeVpn.complete(id, ok, this.mounted, reason)) {
+        try {
+          await this.setTunnel(-1, '{}');
+          this.mounted = false;
+          await this.destroyInterface();
+          await this.status?.close();
+        } catch (_) {
+          hilog.warn(0, 'HMClash', 'VPN timeout cleanup failed');
+        } finally {
+          nativeVpn.complete(id, false, this.mounted, 'timeout');
+        }
+      }
       this.changing = false;
-      nativeVpn.complete(id, ok, this.mounted);
     }
   }
 

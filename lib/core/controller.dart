@@ -7,6 +7,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/harmony_geo.dart';
+import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
@@ -36,30 +37,18 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     await system.grantHomeDirAccess(homePath);
   }
 
-  static Future<Uint8List> _geoBytes(String asset) async {
-    final bytes = await rootBundle.load(asset);
-    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-  }
-
   static Future<void> initGeo() async {
     final homePath = await appPath.homeDirPath;
-    final geoFileNameList = [
-      MMDB,
-      GEOSITE,
-      if (system.isHarmony) ...[GEOIP, ASN],
-    ];
+    const geoFileNameList = [MMDB, GEOSITE];
     try {
+      if (system.isHarmony) return await installHarmonyDatabases(homePath);
       for (final geoFileName in geoFileNameList) {
         final geoFile = File(join(homePath, geoFileName));
-        final asset = 'assets/data/$geoFileName';
-        if (system.isHarmony) {
-          await installHarmonyGeo(geoFile, () => _geoBytes(asset));
-          continue;
-        }
         final isExists = await geoFile.exists();
         if (isExists) {
           continue;
         }
+        final asset = 'assets/data/$geoFileName';
         // rootBundle inflates the asset on the platform thread, which Android
         // shares with the UI: the files stall frames for over 100 ms.
         if (app case final app?) {
@@ -79,17 +68,15 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     }
   }
 
-  Service? get androidService => system.isHarmony
-      ? null
-      : switch (_backend) {
-          final CoreLib lib => lib.androidService,
-          _ => null,
-        };
+  Service? get androidService => switch (_backend) {
+    final CoreLib lib => lib.androidService,
+    _ => null,
+  };
 
   Future<void> init(int version) async {
     await ensureHomeDir();
     await initGeo();
-    if (system.isHarmony && service!.harmonyHosted) return;
+    if (system.isHarmony && harmonyService.harmonyHosted) return;
     await api.init(home: await appPath.homeDirPath, sdkInt: version);
   }
 
@@ -177,33 +164,6 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     return warnings.map(warningOf).toList();
   }
 
-  Future<void> startHarmonyVpn(
-    VpnOptions options,
-    SharedState Function() readState,
-  ) async {
-    final host = service!;
-    if (!host.harmonyHosted) {
-      await api.stopEngine();
-      await host.hostHarmony();
-      final state = readState();
-      final setup = host.appliedSetup ?? state.setupParams;
-      await setupConfig(
-        params: setup.copyWith(
-          selectedMap: state.setupParams.selectedMap,
-          options: state.setupParams.options,
-          host: state.setupParams.host,
-        ),
-      );
-    }
-    await api.startEngine();
-    try {
-      await host.startHarmony(options);
-    } catch (_) {
-      await api.stopEngine();
-      rethrow;
-    }
-  }
-
   Future<void> setupConfig({
     required SetupParams params,
     Future<void> Function()? preloadInvoke,
@@ -221,7 +181,7 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     );
     if (system.isHarmony) {
       await apply;
-      service!.appliedSetup = params;
+      harmonyService.appliedSetup = params;
       onApplied?.call();
       await preloadInvoke?.call();
       return;

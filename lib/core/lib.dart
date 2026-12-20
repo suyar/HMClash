@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:fl_clash/plugins/harmony_library.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/plugins/mobile_platform.dart';
+import 'package:fl_clash/plugins/mobile_service.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -18,7 +20,7 @@ import 'error_message.dart';
 class CoreLib extends CoreBackend {
   static CoreLib? _instance;
 
-  final Service _service;
+  final MobileService _service;
 
   @override
   final CoreApi api;
@@ -55,7 +57,7 @@ class CoreLib extends CoreBackend {
     });
   }
 
-  factory CoreLib() => _instance ??= CoreLib.scoped(service!);
+  factory CoreLib() => _instance ??= CoreLib.scoped(mobileService);
 
   /// Runs one transition at a time, so a close waits for a start in flight to
   /// give back what it had already opened.
@@ -96,19 +98,17 @@ class CoreLib extends CoreBackend {
     }
     _service.frames.connect();
     _connected = true;
-    final String syncError;
-    try {
-      await globalState.container.read(vpnOptionsProvider.future);
-      syncError = await _service.syncState(
-        globalState.container.read(sharedStateProvider),
-      );
-    } catch (_) {
-      _disconnect();
-      rethrow;
-    }
-    if (syncError.isNotEmpty) {
-      _disconnect();
-      throw StateError(syncError);
+    if (androidService case final android?) {
+      try {
+        await globalState.container.read(vpnOptionsProvider.future);
+        final error = await android.syncState(
+          globalState.container.read(sharedStateProvider),
+        );
+        if (error.isNotEmpty) throw StateError(error);
+      } catch (_) {
+        _disconnect();
+        rethrow;
+      }
     }
     if (_closed) {
       return _superseded(revision);
@@ -166,7 +166,7 @@ class CoreLib extends CoreBackend {
     }
   }
 
-  Service get androidService => _service;
+  Service? get androidService => _service is Service ? _service : null;
 }
 
 CoreLib? get coreLib => system.usesMobileCore ? CoreLib() : null;

@@ -11,6 +11,7 @@ import urllib.request
 import zipfile
 
 from prepare import BUILD, ROOT, prepare_bridge
+from platform_check import check_payload
 from concord_build import build_concord, rust_env
 from release import LOCK, git, verify
 from stage import APP, APP_PICKER_PERMISSION, stage
@@ -85,7 +86,7 @@ def build_native(native):
         '-tags=ohos,netgo', '-buildmode=c-shared',
         '-ldflags=-s -w -extldflags=-Wl,-soname,libhmcore.so',
         '-o', LIBS / 'libhmcore.so', 'harmony/native/bridge.go', 'harmony/native/vpn.go',
-        'harmony/native/concord.go', 'harmony/native/probe.go', 'harmony/native/catalog.go', 'harmony/native/resolvers.go',
+        'harmony/native/concord.go', 'harmony/native/runtime.go', 'harmony/native/usage.go', 'harmony/native/probe.go', 'harmony/native/catalog.go', 'harmony/native/resolvers.go',
         cwd=ROOT, env=go_env)
     tsnet = ROOT / 'concord/crates/tsnet/go'
     if ('toolchain ' + LOCK['goVersion']) not in (tsnet / 'go.mod').read_text().splitlines():
@@ -152,6 +153,7 @@ def check_hap(path, release=False, app_picker=False):
         if app['bundleName'] != LOCK['bundle']:
             raise RuntimeError('Refuse unexpected bundle name')
         permissions = json.loads(z.read('module.json'))['module']['requestPermissions']
+        check_payload(z.namelist(), permissions)
         if any(p['name'] == APP_PICKER_PERMISSION for p in permissions) != app_picker:
             raise RuntimeError('Unexpected system app picker permission in HAP')
         for layer, asset in [('foreground', 'icon'), ('background', 'hm_background')]:

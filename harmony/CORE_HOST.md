@@ -19,6 +19,22 @@
 
 [原生层](native/vpn.go) 使用按 UID 区分的抽象 Unix 地址互斥，进程退出时由系统释放。单独的 IPC 通道在两端校验同 UID。挂载和卸载的实际结果由扩展返回，UI 只在挂载成功后记录 VPN 运行标志。首次授予信任时不依赖系统透传自定义 Want 参数。扩展声明为非导出，实际网卡配置仅通过已校验的 IPC 提交。
 
+## 平台分工
+
+鸿蒙挂载 [HarmonyManager](../lib/manager/harmony_manager.dart)，负责目录同步、前后台切换和扩展退出后的恢复。核心与流量统计通过 [MobileService](../lib/plugins/mobile_service.dart) 访问帧通道和统计队列。[平台选择](../lib/plugins/mobile_platform.dart) 在鸿蒙复用 [HarmonyService](../lib/plugins/harmony_service.dart)，在 Android 使用原生服务。鸿蒙启动核心时跳过 Android 的共享状态同步，启动 VPN 时单独读取 Concord 配置和鸿蒙支持的隧道参数。
+
+仪表盘和代理页在鸿蒙使用实际运行时长、暂停状态和核心回报，不订阅 Android 服务。流量统计优先显示本机目录名称，其次使用系统选择器保存的名称，缺少名称时显示包名。Android 的系统代理、允许绕过 VPN 和代理绕过域名不会进入鸿蒙隧道设置。保留 Android 工程便于后续合并及核对上游行为。
+
+## 状态同步和历史流量
+
+[HarmonyServiceState](../lib/plugins/harmony_service_state.dart) 区分本地、重连和已连接。握手和前台查询均返回核心代次、状态版本、进行中的操作、实际启动时间、失败阶段和挂载时的有效选项。相同代次只接受不低于已知版本的快照。普通代理只在本进程确认引擎启动后记录，无系统隧道时间。
+
+UI 的启停请求与扩展的网卡操作分别编号。重启提示同时匹配会话、运行时间和选项，停止和按需暂停使旧启动失效。原生操作超时后保留操作占用，迟到的首次挂载需要先回滚。若回滚失败，保留扩展报告的实际挂载状态。系统已销毁扩展或没有回调时，不保证自动回收网卡。
+
+扩展使用 Network Kit 的 `getDefaultNet()` 选择物理网络。公开 SDK 指明该接口排除 VPN，断网时网络 ID 为 0。扩展去重解析地址，并按网络 ID 判断是否需要重置连接。托管期间 Flutter 只更新网络感知和按需策略，避免二次覆盖 DNS。回到前台会重新获取网络，排除列表为空时不读取 SSID。
+
+[流量暂存](native/usage.go) 使用同一 Concord 的独立 RPC 会话。开启时立即执行 `usage.take`，随后每分钟取一次。文件先写入临时名称，重命名后再确认批次。待处理队列最多 512 个文件，达到上限后保留核心待确认批次，等界面消费后再重试。Flutter 按顺序入库，事务成功后删除文件。进程被强制终止时，尚未写入文件的数据可能丢失。没有托管核心时沿用本地采样。
+
 ## 官方接口和限制
 
 - [华为 VPN 开发指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/net-vpnextension/) 和 [Network Kit 接口](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-net-vpnextension/) 分开定义了启动扩展、创建连接对象、创建网卡、销毁网卡和停止扩展。启动扩展涉及系统信任授权。首次使用、用户拒绝或撤销信任时，不能让浏览配置和离线编辑依赖授权成功。

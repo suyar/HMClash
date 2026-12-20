@@ -13,6 +13,7 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/config/harmony_settings.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -499,36 +500,6 @@ List<FileInfo?> _readFileInfos(_FileInfoQuery query) {
     for (final id in query.scriptIds)
       read(AppPath.scriptPathIn(query.scriptsDir, id.toString())),
   ];
-}
-
-class HarmonyGeoSourceItem extends ConsumerWidget {
-  const HarmonyGeoSourceItem({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.appLocalizations;
-    final source = ref.watch(
-      patchClashConfigProvider.select((s) => s.harmonyGeoSource),
-    );
-    return ListItem<HarmonyGeoSource>.options(
-      title: Text(l10n.geoSource),
-      subtitle: Text(switch (source) {
-        HarmonyGeoSource.follow => l10n.geoSourceFollowHint,
-        HarmonyGeoSource.subscription => l10n.geoSourceSubscriptionHint,
-        HarmonyGeoSource.custom => l10n.geoSourceCustomHint,
-      }),
-      options: HarmonyGeoSource.values,
-      value: source,
-      textBuilder: (value) => switch (value) {
-        HarmonyGeoSource.follow => l10n.geoSourceFollow,
-        HarmonyGeoSource.subscription => l10n.geoSourceSubscription,
-        HarmonyGeoSource.custom => l10n.geoSourceCustom,
-      },
-      onChanged: (value) => ref
-          .read(patchClashConfigProvider.notifier)
-          .update((state) => state.copyWith(harmonyGeoSource: value)),
-    );
-  }
 }
 
 class _GeoResourceItem extends ConsumerWidget {

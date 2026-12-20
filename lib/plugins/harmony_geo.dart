@@ -6,7 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:path/path.dart' show basename;
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:path/path.dart' show basename, join;
 import 'package:fl_clash/common/yaml.dart';
 
 bool validGeoUrl(String value) {
@@ -76,6 +77,15 @@ const _original = {
     'c0507cfb091f42ac525f4eb8a0051a7897f5fac72e852799e01096583566033b',
   ),
 };
+
+Future<void> installHarmonyDatabases(String home) async {
+  for (final name in const [MMDB, GEOSITE, GEOIP, ASN]) {
+    await installHarmonyGeo(File(join(home, name)), () async {
+      final bytes = await rootBundle.load('assets/data/$name');
+      return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    });
+  }
+}
 
 Future<void> installHarmonyGeo(
   File file,

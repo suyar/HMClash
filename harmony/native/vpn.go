@@ -56,6 +56,7 @@ type protectedProcess struct {
 	names       map[int]string
 	home        string
 	catalog     appCatalog
+	history     *usageStore
 }
 
 var physicalNet atomic.Int32
@@ -194,7 +195,7 @@ func send(c *net.UnixConn, mu *sync.Mutex, id string, data []byte) {
 	}
 }
 
-func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess, started int64) {
+func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess) {
 	defer c.Close()
 	var mu sync.Mutex
 	tunnelLock.Lock()
@@ -219,17 +220,25 @@ func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess, start
 		return
 	}
 	defer closeSession(session)
-	ready, _ := json.Marshal(object{"host": started, "tunnel": tunnelSince.Load()})
-	send(c, &mu, "ready", ready)
+	send(c, &mu, "ready", runtimeState.snapshot(true))
 	scanner := bufio.NewScanner(c)
 	scanner.Buffer(make([]byte, 65536), 64<<20)
 	for scanner.Scan() {
 		line := scanner.Text()
-		if line == "unmount" || strings.HasPrefix(line, "mount ") {
-			op, _, _ := strings.Cut(line, " ")
-			result := changeTunnel(owner, line)
-			data, _ := json.Marshal(object{"ok": result, "tunnel": tunnelSince.Load()})
-			send(c, &mu, op, data)
+		key, arg, _ := strings.Cut(line, " ")
+		op, _, _ := strings.Cut(key, ":")
+		if op == "history" {
+			ok := owner != nil && owner.history != nil && owner.history.command(arg)
+			send(c, &mu, key, []byte(strconv.FormatBool(ok)))
+			continue
+		}
+		if op == "snapshot" {
+			send(c, &mu, key, runtimeState.snapshot(true))
+			continue
+		}
+		if op == "mount" || op == "unmount" {
+			result := changeTunnel(owner, op, arg)
+			send(c, &mu, key, runtimeState.snapshot(result))
 			continue
 		}
 		if line == "catalog" {
@@ -271,42 +280,48 @@ func serve(ln *net.UnixListener, c *net.UnixConn, owner *protectedProcess, start
 	}
 }
 
-var tunnelSince atomic.Int64
+var runtimeState tunnelRuntime
 var tunOperation atomic.Int32
-var requests sync.Map
 
-func changeTunnel(owner *protectedProcess, line string) bool {
+func changeTunnel(owner *protectedProcess, command, params string) bool {
+	line := command
+	if command == "mount" {
+		if params == "" {
+			return false
+		}
+		line += " " + params
+	} else if params != "" {
+		return false
+	}
 	if owner == nil || owner.resolver == 0 || len(line) > 512*1024 || phase.Load() != 2 {
 		return false
 	}
 	id := ownerSequence.Add(1)
-	reply := make(chan bool, 1)
-	requests.Store(id, reply)
-	defer requests.Delete(id)
+	op := runtimeState.begin(id, params)
+	if op == nil {
+		return false
+	}
 	msg := C.CString("change " + strconv.FormatUint(uint64(id), 10) + " " + line)
 	queued := C.requestOwner(owner.resolver, 0, msg)
 	C.free(unsafe.Pointer(msg))
 	if queued == 0 {
+		runtimeState.finish(id, false, runtimeState.mounted(), "dispatch")
 		return false
 	}
 	select {
-	case ok := <-reply:
+	case ok := <-op.done:
 		return ok
 	case <-time.After(40 * time.Second):
-		return false
+		return runtimeState.expire(op)
 	}
 }
 
 //export HMComplete
-func HMComplete(id C.uint32_t, ok C.int, mounted C.int) {
-	if mounted == 0 {
-		tunnelSince.Store(0)
-	} else {
-		tunnelSince.CompareAndSwap(0, time.Now().UnixMilli())
+func HMComplete(id C.uint32_t, ok C.int, mounted C.int, reason *C.char) C.int {
+	if runtimeState.finish(uint32(id), ok != 0, mounted != 0, C.GoString(reason)) {
+		return 1
 	}
-	if ch, exists := requests.LoadAndDelete(uint32(id)); exists {
-		ch.(chan bool) <- ok != 0
-	}
+	return 0
 }
 
 //export HMTunState
@@ -402,6 +417,7 @@ func runHost(params string, resolver C.uintptr_t) {
 	if !startEngine(owner, opts) || phase.Load() != 1 {
 		return
 	}
+	owner.history = startHistory(opts.Home)
 	startIPC(false, owner)
 }
 
@@ -415,6 +431,7 @@ func startIPC(probe bool, owner *protectedProcess) {
 		_ = ln.Close()
 		return
 	}
+	runtimeState.reset(started)
 	local = ln
 	go func() {
 		for {
@@ -426,7 +443,7 @@ func startIPC(probe bool, owner *protectedProcess) {
 				_ = c.Close()
 				continue
 			}
-			serve(ln, c, owner, started)
+			serve(ln, c, owner)
 		}
 	}()
 }
@@ -455,7 +472,6 @@ func HMHost(value *C.char, resolver C.uintptr_t) C.int {
 	if resolver == 0 || !phase.CompareAndSwap(0, 1) {
 		return 0
 	}
-	tunnelSince.Store(0)
 	tunOperation.Store(0)
 	go runHost(C.GoString(value), resolver)
 	return 1

@@ -67,14 +67,13 @@ class StatusCard extends ConsumerWidget {
     final suspended = running && ref.watch(servicePausedProvider);
     final active =
         ref.watch(
-          androidServiceViewProvider.select(
+          serviceViewProvider.select(
             (s) => s.last == null ? null : s.last!.run != null,
           ),
         ) ??
         running;
     final animate =
-        ref.watch(androidServiceViewProvider.select((s) => s.animation)) ??
-        running;
+        ref.watch(serviceViewProvider.select((s) => s.animation)) ?? running;
     final metrics = statusMetricsOf(density);
     final button = _buttonOf(style, density);
     final shape = AppShape.all(dashboardCardRadius(density));

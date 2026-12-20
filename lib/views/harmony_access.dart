@@ -7,13 +7,14 @@ import 'package:fl_clash/plugins/harmony_app_directory.dart';
 import 'package:fl_clash/plugins/harmony_catalog.dart';
 import 'package:fl_clash/plugins/harmony_common_apps.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/usage.dart';
 import 'package:fl_clash/widgets/harmony_app_icon.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart' show compute;
@@ -81,6 +82,11 @@ class HarmonyAccessView extends ConsumerWidget {
         unawaited(
           harmonyAppLabels
               .save({...saved.acceptList, ...saved.rejectList}, labels)
+              .then((_) {
+                if (context.mounted) {
+                  ref.invalidate(harmonyUsageLabelsProvider);
+                }
+              })
               .catchError((Object _) {
                 if (context.mounted) {
                   dialogs.showBanner(
@@ -159,9 +165,7 @@ class HarmonyAccessView extends ConsumerWidget {
                   initial: selected.currentList,
                   limit: limit,
                   systemPicker: const HarmonySystemPicker(),
-                  load: () async =>
-                      await service?.harmonyApplications() ??
-                      (names: const <String>[], hidden: 0),
+                  load: harmonyService.harmonyApplications,
                 ),
                 onChanged: (value) {
                   if (value is _Selection && ref.context.mounted) {
@@ -278,7 +282,7 @@ class _HarmonyAppPickerState extends State<HarmonyAppPicker> {
     await harmonyCatalog.replace(apps, expected: expected);
     var applied = false;
     try {
-      applied = await service?.reloadHarmonyCatalog() ?? true;
+      applied = await harmonyService.reloadHarmonyCatalog();
     } catch (_) {
       applied = false;
     }

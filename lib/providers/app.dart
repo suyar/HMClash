@@ -22,7 +22,8 @@ part 'generated/app.g.dart';
 bool safeMode(Ref ref) => safeModeBuild;
 
 @Riverpod(keepAlive: true)
-AppIconSource? packageIconSource(Ref ref) => app ?? DesktopAppIconSource();
+AppIconSource? packageIconSource(Ref ref) =>
+    system.isHarmony ? null : app ?? DesktopAppIconSource();
 
 /// The `user:password` this app's own requests present to the Core's proxy
 /// listeners; the Core never intercepts a request that carries it.
@@ -332,6 +333,11 @@ class RunTime extends _$RunTime with AutoDisposeNotifierMixin {
 }
 
 typedef ServiceView = ({ServiceObservation? last, bool known, bool? animation});
+
+final serviceViewProvider = Provider<ServiceView>((ref) {
+  if (system.isHarmony) return (last: null, known: false, animation: null);
+  return ref.watch(androidServiceViewProvider);
+});
 
 @Riverpod(keepAlive: true)
 class AndroidServiceView extends _$AndroidServiceView {

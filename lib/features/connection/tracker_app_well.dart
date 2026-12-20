@@ -1,7 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/widgets/harmony_app_icon.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
@@ -60,8 +59,6 @@ class TrackerAppWell extends StatelessWidget implements ListLeadingSpace {
     final process = trackerInfo.metadata.process;
     final well = process.isEmpty
         ? _buildWell(context, null)
-        : system.isHarmony
-        ? HarmonyAppIcon(bundle: process, size: size)
         : OwnPackageIcon(
             packageName: appIconIdOf(trackerInfo.metadata),
             size: size,

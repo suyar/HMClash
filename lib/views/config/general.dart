@@ -3,7 +3,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/harmony_controls.dart';
+import 'package:fl_clash/views/config/harmony_settings.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/config/on_demand.dart';
@@ -262,33 +262,6 @@ ConfigToggleItem _appSettingToggle({
   );
 }
 
-class _HarmonyNotificationItem extends StatelessWidget {
-  const _HarmonyNotificationItem();
-
-  Future<void> _change(BuildContext context, bool value) async {
-    if (await harmonyControls.setEnabled(value) || !context.mounted || !value) {
-      return;
-    }
-    final l = context.appLocalizations;
-    final open = await dialogs.showMessage(
-      title: l.harmonyNotification,
-      message: TextSpan(text: l.harmonyNotificationDenied),
-      confirmText: l.go,
-    );
-    if (open == true) await harmonyControls.setEnabled(true, settings: true);
-  }
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: harmonyControls.enabled,
-    builder: (context, enabled, _) => ListItem.toggle(
-      title: Text(context.appLocalizations.harmonyNotification),
-      value: enabled,
-      onChanged: (value) => _change(context, value),
-    ),
-  );
-}
-
 class GeneralView extends ConsumerWidget {
   const GeneralView({super.key});
 
@@ -326,7 +299,7 @@ class GeneralView extends ConsumerWidget {
           select: (state) => state.hidden,
           update: (state, value) => state.copyWith(hidden: value),
         ),
-      if (system.isHarmony) const _HarmonyNotificationItem(),
+      if (system.isHarmony) const HarmonyNotificationItem(),
       if (system.usesMobileCore)
         _appSettingToggle(
           title: (l) => l.showNotificationStopAction,

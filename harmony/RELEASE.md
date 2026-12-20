@@ -22,11 +22,26 @@ git pull --ff-only origin ohos
 git submodule status --recursive
 python harmony/release.py verify
 python harmony/release.py index
-python harmony/release.py compare
+python harmony/release.py plan
 gh release list -R suyar/HMClash --limit 10
 ```
 
 逐条检查退出码。比较命令只抓取最新正式版到 `refs/harmony/releases/`，记录目标提交和 `.build/upstream.diffstat`。保留升级前索引供对照。索引读取上游所有文件，人工复核结论另记在 [reviews.json](reviews.json)。不要把已索引计作已读或真机通过。
+
+### 合并演练与升级报告
+
+`plan` 包含原有的 `compare`，随后通过 `git merge-tree --write-tree` 对已提交的 HEAD 和上游正式版执行三方合并演练。使用支持 `GIT_ATTR_SOURCE` 的 Git，将仓库属性固定到 HEAD。Git 临时对象在独立目录中生成并清理。命令不切换分支、不暂存或合并工作区文件、不改版本锁或 FETCH_HEAD。可在有未提交改动时预览，此时报告不包含这些改动。实际升级前须先审查并保存开发成果，在干净的 `ohos` 上重跑。
+
+查看本次新生成的 `.build/upgrade.md` 或 `.build/upgrade.json`，核对分支、HEAD、基线、共同祖先和目标提交。若命令异常退出，禁止沿用旧报告。目标已经合入时跳过第 2 步。
+
+| 结果 | 处理方式 |
+| --- | --- |
+| 0 | 模拟无冲突且没有报告前置问题。按风险清单检查语义，仍需正常构建和真机验证。 |
+| 1 且新报告标明冲突 | 按冲突路径、类型和双方修改记录制定处理方案。在获准的实际升级中逐项解决。 |
+| 2 且生成新报告 | 检查工作区、分支或共同祖先，解决后重跑。 |
+| 3 或未生成新报告 | 演练失败。检查 Git 版本、GitHub 访问、标签、基线和工具报错。旧报告无效。 |
+
+变更按实际共同祖先计算。双方修改同一文件可能自动合并。风险判定同时检查改名前后的路径，将冲突、双方改动、核心、数据库、启动、构建依赖列为高风险。子模块变更只比较 gitlink，需要另查模块内部提交和接口。报告用于本地审查，不随 HAP 发布。
 
 **同版本修订**直接进入第 3 步。保持上游标签、提交、应用版本和构建号不变。以 `hmclash/v0.9.5+2-resume` 到 `hmclash/v0.9.5+3` 为例，数字修订号从 2 递增到 3。不要移动已有标签或覆盖旧附件。
 
@@ -62,10 +77,15 @@ git merge --no-ff --no-commit "refs/tags/$tag"
 python harmony/release.py verify
 python harmony/release.py index
 python harmony/test_release.py
+python harmony/test_upgrade.py
 python harmony/test_apps.py
 python harmony/test_process.py
 python harmony/test_host.py
 ```
+
+合并涉及 Android 服务、应用列表、快捷方式或权限的变更时，按[平台分工](CORE_HOST.md#平台分工)复核共享入口。检查启动、重连和设置页是否只在对应平台注册监听或请求权限。可先运行 `python harmony/test_host.py test/application_test.dart test/core/lib_test.dart test/providers/usage_label_test.dart`，再执行上述回归。
+
+`verify` 会检查鸿蒙专用 Dart 文件中的常见 Android 通道、服务依赖和共享代码中绕过平台选择的服务构造。构建及安装前的 HAP 校验会拒绝 Android 清单、APK、DEX、AAB、AAR、class 文件及 Android 权限。静态规则无法识别所有间接调用，仍需用真机检查启动、VPN 启停、前后台恢复、统计和设置入口。
 
 按[回归计划](PLAN.md)运行受影响的专项和真机用例。`--ipc-test` 检查 tsnet 导出函数返回的 ABI 版本。上游 Cargo 自带的桌面 tsnet 编译步骤可能提示未生成库，鸿蒙脚本会单独使用 Go 和 DevEco SDK 交叉编译，校验两个 Go 动态库的 TLS 并检查 HAP 中的 `libconcord_tsnet.so`。记录设备 API、签名类别、成功和失败、跳过原因、最终恢复状态。区分首次失败与独立重跑，对照基线的文件、用例和失败原因。新增鸿蒙失败、无法解释的相关回归、基线不符或隐私风险未排除时暂停发布。历史失败和未实测项写入 [VALIDATION.md](VALIDATION.md) 和发布说明。
 

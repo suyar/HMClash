@@ -72,16 +72,27 @@ final class _DesktopRun extends _RunDispatch {
     Future<void> deliver() => _setup._listenerScheduler.run(() async {
       if (!wanted()) return;
       final listen = run.running && !suspended;
-      await _setup.setListening(listen);
+      if (!await deliverListener(run, listen, wanted)) return;
       if (listen) {
         run.phase = _DispatchPhase.sent;
       } else if (!run.running) {
         run.phase = _DispatchPhase.stopped;
       }
-      _setup._confirm(listen ? clock.now() : null, show: wanted());
+      _setup._confirm(listen ? startTime : null, show: wanted());
     });
     if (policy || preload) return deliver();
     return _setup._acrossRestart(deliver);
+  }
+
+  DateTime get startTime => clock.now();
+
+  Future<bool> deliverListener(
+    _RunRequest run,
+    bool listen,
+    bool Function() wanted,
+  ) async {
+    await _setup.setListening(listen);
+    return true;
   }
 }
 

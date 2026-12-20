@@ -52,7 +52,8 @@ export class HarmonyControls implements MethodCallHandler {
       this.permission(call.method).then((enabled: boolean) => result.success(enabled))
         .catch(() => result.success(false));
     } else if (call.method === 'status') {
-      this.token = call.args === true ? util.generateRandomUUID() : '';
+      if (call.args !== true) this.token = '';
+      else if (!this.token) this.token = util.generateRandomUUID();
       result.success(this.token);
     } else {
       result.notImplemented();

@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:fl_clash/plugins/harmony_vpn.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:fl_clash/manager/harmony_restart.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -15,23 +14,7 @@ import 'package:prism_ui/banner.dart';
 final _vpnRestartTargetProvider = Provider.autoDispose<VpnRestartTarget?>((
   ref,
 ) {
-  if (system.isHarmony) {
-    final requested = ref.watch(vpnOptionsProvider).value;
-    final host = service!;
-    final running = host.runningOptions;
-    final generation = host.frames.generation;
-    final serial = host.tunnelStarted?.millisecondsSinceEpoch;
-    if (!ref.watch(isStartProvider) ||
-        requested == null ||
-        running == null ||
-        generation == null ||
-        serial == null ||
-        HarmonyVpn.effectiveOptions(requested).effective ==
-            HarmonyVpn.effectiveOptions(running).effective) {
-      return null;
-    }
-    return (options: requested, id: (generation: generation, serial: serial));
-  }
+  if (system.isHarmony) return harmonyRestartTarget(ref);
   final view = ref.watch(androidServiceViewProvider);
   final observed = view.last;
   if (observed == null || !view.known || !observed.settled || observed.paused) {

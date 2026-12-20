@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/app.dart' show bootGuard;
 import 'package:fl_clash/plugins/harmony_controls.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,7 +42,6 @@ class _TileContainerState extends ConsumerState<TileManager> {
       }, fireImmediately: true);
       ref.listenManual(isStartProvider, (_, _) => _syncStatus());
       ref.listenManual(suspendProvider, (_, _) => _syncStatus());
-      ref.listenManual(vpnOptionsProvider, (_, _) => _syncStatus());
       ref.listenManual(
         appSettingProvider.select(
           (s) => (s.showNotificationStopAction, s.onlyStatisticsProxy),
@@ -51,6 +50,7 @@ class _TileContainerState extends ConsumerState<TileManager> {
       );
       ref.listenManual(loadedLocaleProvider, (_, _) => _syncStatus());
       harmonyControls.enabled.addListener(_syncStatus);
+      harmonyService.harmonyState.addListener(_syncStatus);
       _syncStatus();
     }
   }
@@ -58,8 +58,9 @@ class _TileContainerState extends ConsumerState<TileManager> {
   void _control(List<String> commands) {
     if (!mounted || commands.isEmpty) return;
     final running = isStart;
-    if (harmonyTarget(running, commands) != running) {
-      ref.read(commonActionProvider.notifier).toggleRunning();
+    final target = harmonyTarget(running, commands);
+    if (target != running) {
+      ref.read(commonActionProvider.notifier).requestRunning(target);
     }
   }
 
@@ -68,17 +69,17 @@ class _TileContainerState extends ConsumerState<TileManager> {
   Future<void> _syncStatus() async {
     final generation = ++_generation;
     final active =
+        harmonyService.harmonyState.startedAt != null &&
         harmonyControls.enabled.value &&
         isStart &&
-        !ref.read(suspendProvider) &&
-        ref.read(vpnOptionsProvider).value?.enable == true;
+        !ref.read(suspendProvider);
     final setting = ref.read(appSettingProvider);
     final stop = active && setting.showNotificationStopAction;
     try {
       final token = await harmonyControls.stopToken(stop);
       if (!mounted || generation != _generation) return;
       final l = currentAppLocalizations;
-      service?.setHarmonyStatus(
+      harmonyService.setHarmonyStatus(
         active
             ? [
                 '${system.appDisplayName} · ${l.running}',
@@ -99,6 +100,7 @@ class _TileContainerState extends ConsumerState<TileManager> {
   @override
   void dispose() {
     if (system.isHarmony) {
+      harmonyService.harmonyState.removeListener(_syncStatus);
       harmonyControls.enabled.removeListener(_syncStatus);
       HarmonyControls.channel.setMethodCallHandler(null);
       _generation++;

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/common/boot_record.dart';
+import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rust_api/rust_api.dart' show NetworkState;
@@ -157,8 +158,9 @@ class HarmonyHost {
   }
 
   static Future<void> verifyStartup() async {
-    await Future.wait(List.generate(4, (_) => coreController.api.capabilities()))
-        .timeout(const Duration(seconds: 15));
+    await Future.wait(
+      List.generate(4, (_) => coreController.api.capabilities()),
+    ).timeout(const Duration(seconds: 15));
     await channel.invokeMethod<void>('ready');
   }
 
@@ -215,11 +217,13 @@ class HarmonyHost {
           if (call.method != 'network') throw MissingPluginException();
           final data = call.arguments as Map;
           final dns = (data['dns'] as List).cast<String>();
-          if (data['vpn'] != true) {
+          if (data['vpn'] != true && harmonyService.harmonyHosted != true) {
             final servers = harmonyDnsServers(dns);
-            await coreController.api.updateNetwork(
-              dnsServers: servers.isEmpty ? [] : servers.split(','),
-            ).catchError((Object _) {});
+            await coreController.api
+                .updateNetwork(
+                  dnsServers: servers.isEmpty ? [] : servers.split(','),
+                )
+                .catchError((Object _) {});
           }
           controller.add(
             NetworkState(wifi: data['wifi'] == true, vpn: data['vpn'] == true),

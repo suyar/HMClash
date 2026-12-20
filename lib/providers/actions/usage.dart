@@ -25,10 +25,17 @@ class UsageAction extends _$UsageAction {
       return step;
     }
     final session = _readySession;
-    return _enqueue(() => _collect(session: session));
+    return _enqueue(() async {
+      if (system.isHarmony) await _storeKept(harmonyService);
+      await _collect(session: session);
+    });
   }
 
-  Service? get _spool => ref.read(separateCoreProvider) ? null : Service();
+  MobileService? get _spool {
+    if (ref.read(separateCoreProvider)) return null;
+    if (system.isHarmony && !harmonyService.harmonyHosted) return null;
+    return mobileService;
+  }
 
   Future<void> storeKept() {
     final spool = _spool;
@@ -40,7 +47,11 @@ class UsageAction extends _$UsageAction {
     final spool = _spool;
     final session = spool == null ? _readySession : null;
     return _enqueue(
-      () => spool != null ? _storeKept(spool) : _takeTwice(session),
+      () => spool != null
+          ? system.isHarmony
+                ? _collectKept(spool)
+                : _storeKept(spool)
+          : _takeTwice(session),
     ).timeout(usageLastTimeout, onTimeout: () {});
   }
 
@@ -110,6 +121,7 @@ class UsageAction extends _$UsageAction {
 
   Future<void> _collect({int? session, bool closing = false}) async {
     await _deliverStop();
+    if (system.isHarmony && harmonyService.harmonyHosted) return;
     final api = ref.read(coreHandlerProvider).api;
     if (!(closing || ref.read(appSettingProvider).trafficStatistics) ||
         (session != null && api.readySession != session)) {
@@ -127,7 +139,7 @@ class UsageAction extends _$UsageAction {
     return spool == null ? null : _enqueue(() => _collectKept(spool));
   }
 
-  Future<void> _collectKept(Service spool) async {
+  Future<void> _collectKept(MobileService spool) async {
     try {
       await spool.collectUsage();
     } finally {
@@ -148,7 +160,7 @@ class UsageAction extends _$UsageAction {
     }
   }
 
-  Future<void> _storeKept(Service spool) async {
+  Future<void> _storeKept(MobileService spool) async {
     final files = await spool.listUsage();
     for (var from = 0; from < files.length; from += usageFilesPerStore) {
       await _storeGroup(
@@ -158,7 +170,7 @@ class UsageAction extends _$UsageAction {
     }
   }
 
-  Future<void> _storeGroup(Service spool, List<String> files) async {
+  Future<void> _storeGroup(MobileService spool, List<String> files) async {
     final batches = <UsageStored>[];
     for (final file in files) {
       final batch = await _parse(file, await spool.readUsage(file));
