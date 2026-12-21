@@ -1,3 +1,4 @@
+import 'package:fl_clash/platform/capabilities.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -68,7 +69,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
         const _LocaleItem(),
         const _ThemeItem(),
         if (system.isDesktop) const _HotkeyItem(),
-        if (system.usesMobileCore) const _AccessItem(),
+        if (platformCapabilities.mobileVpn) const _AccessItem(),
         const _BackupItem(),
         const _AdvancedConfigItem(),
         const _GeneralItem(),
@@ -194,11 +195,13 @@ class _AccessItem extends StatelessWidget {
     return ListItem.open(
       leading: const GlyphIcon(AppGlyphs.appsList),
       title: Text(
-        system.isHarmony
+        platformCapabilities.appCatalog
             ? context.appLocalizations.harmonyAppProxy
             : context.appLocalizations.accessControl,
       ),
-      widget: system.isHarmony ? const HarmonyAccessView() : const AccessView(),
+      widget: platformCapabilities.appCatalog
+          ? const HarmonyAccessView()
+          : const AccessView(),
     );
   }
 }

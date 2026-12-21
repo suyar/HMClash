@@ -6,14 +6,15 @@ import 'package:fl_clash/core/api/channels/ffi_channel.dart';
 import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/mobile_service.dart';
+import 'package:fl_clash/platform/contracts/mobile_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+export 'package:fl_clash/platform/contracts/mobile_service.dart'
+    show ServiceRunId, ServiceClaim;
+
 /// Actual options and start time published together by the native service.
 typedef ServiceRun = ({VpnOptions options, DateTime startedAt});
-
-typedef ServiceRunId = ({int generation, int serial});
 
 final class ServiceObservation {
   ServiceObservation.fromSnapshot(this.seen, Map<String, dynamic> data)
@@ -54,8 +55,6 @@ ServiceRun _decodeRun(Map<String, dynamic> run) => (
   options: VpnOptions.fromJson(run['options'] as Map<String, dynamic>),
   startedAt: DateTime.fromMillisecondsSinceEpoch(run['startedAt'] as int),
 );
-
-typedef ServiceClaim = (int revision, Future<bool> taken);
 
 abstract mixin class ServiceListener {
   /// [revision] is the command the stop answers; whether it still matters is the listener's call.

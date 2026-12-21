@@ -3,9 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:fl_clash/plugins/harmony.dart';
 import 'package:dio/dio.dart' show CancelToken, ProgressCallback;
-import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -336,8 +334,6 @@ List<String> _parsePackageNames(String raw) {
 }
 
 final app = system.isAndroid ? App() : null;
-
-final bootGuard = BootGuard(readExitInfo: () async => system.isHarmony ? await HarmonyHost.lastExit() : await app?.getLastExitInfo());
 
 // Android's host name is "localhost".
 Future<List<String>> readDeviceNames() async =>

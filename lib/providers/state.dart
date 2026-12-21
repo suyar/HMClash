@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:collection/collection.dart';
+import 'package:fl_clash/platform/capabilities.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_module_file.dart';
 import 'package:fl_clash/core/core.dart';

@@ -10,6 +10,8 @@ import 'package:fl_clash/core/api/errors.dart';
 import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/platform/harmony/network/harmony_network.dart';
+import 'package:fl_clash/platform/contracts/mobile_service.dart';
 import 'package:fl_clash/plugins/harmony.dart';
 import 'package:fl_clash/plugins/harmony_library.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
@@ -324,7 +326,7 @@ void main() {
         reconnect: next.open,
         onReconnect: () {
           if (frames.generation == null) return;
-          frames.disconnect(HarmonySessionChange.handoff);
+          frames.disconnect(MobileSessionChange.handoff);
           frames.connect();
         },
       );
@@ -380,7 +382,7 @@ void main() {
       expect(client.pendingCount, 0);
       expect(frames.generation, 2);
       await hello(next);
-      expect(disconnects, [HarmonySessionChange.handoff]);
+      expect(disconnects, [MobileSessionChange.handoff]);
       expect(client.readyGeneration, 2);
       vpn.detach();
       await rejected();

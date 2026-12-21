@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/plugins/app.dart' show bootGuard;
+import 'package:fl_clash/platform/boot.dart';
 import 'package:fl_clash/plugins/harmony_controls.dart';
 import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:fl_clash/providers/providers.dart';

@@ -1,12 +1,8 @@
 import 'dart:async';
 
-import 'package:fl_clash/plugins/harmony_library.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/plugins/mobile_platform.dart';
-import 'package:fl_clash/plugins/mobile_service.dart';
-import 'package:fl_clash/plugins/service.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
+import 'package:fl_clash/platform/contracts/mobile_service.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'api/core_api.dart';
@@ -47,7 +43,7 @@ class CoreLib extends CoreBackend {
   void _watchSession() {
     _sessionEvents = _service.frames.events.listen((event) {
       if (event is ChannelDisconnected &&
-          event.error != HarmonySessionChange.handoff &&
+          event.error != MobileSessionChange.handoff &&
           _connected &&
           !_closed) {
         _crashController.add(
@@ -98,17 +94,11 @@ class CoreLib extends CoreBackend {
     }
     _service.frames.connect();
     _connected = true;
-    if (androidService case final android?) {
-      try {
-        await globalState.container.read(vpnOptionsProvider.future);
-        final error = await android.syncState(
-          globalState.container.read(sharedStateProvider),
-        );
-        if (error.isNotEmpty) throw StateError(error);
-      } catch (_) {
-        _disconnect();
-        rethrow;
-      }
+    try {
+      if (synchronizeMobileSession(_service) case final pending?) await pending;
+    } catch (_) {
+      _disconnect();
+      rethrow;
     }
     if (_closed) {
       return _superseded(revision);
@@ -166,7 +156,7 @@ class CoreLib extends CoreBackend {
     }
   }
 
-  Service? get androidService => _service is Service ? _service : null;
+  MobileService get mobileHost => _service;
 }
 
 CoreLib? get coreLib => system.usesMobileCore ? CoreLib() : null;

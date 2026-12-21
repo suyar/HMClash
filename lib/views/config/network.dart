@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fl_clash/platform/capabilities.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/core/desktop/privilege.dart';
@@ -8,7 +9,6 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/views/config/harmony_settings.dart';
-import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/views/harmony_access.dart';
@@ -105,7 +105,7 @@ class AllowBypassItem extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     return _vpnToggle(
       title: (l) => l.allowBypass,
-      enabled: !system.isHarmony,
+      enabled: platformCapabilities.allowBypass,
       select: (state) => state.allowBypass,
       update: (state, value) => state.copyWith(allowBypass: value),
     );
@@ -119,7 +119,7 @@ class VpnSystemProxyItem extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     return _vpnToggle(
       title: (l) => l.systemProxy,
-      enabled: !system.isHarmony,
+      enabled: platformCapabilities.vpnSystemProxy,
       select: (state) => state.systemProxy,
       update: (state, value) => state.copyWith(systemProxy: value),
     );
@@ -224,7 +224,7 @@ class BypassDomainItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    if (system.isHarmony) {
+    if (!platformCapabilities.vpnSystemProxy) {
       return ListItem(
         title: Text(context.appLocalizations.bypassDomain),
         subtitle: Text(context.appLocalizations.disabled),
@@ -390,10 +390,9 @@ List<Widget> tunItems() {
     _NumberItem(
       title: (l) => 'MTU',
       min: minTunMtu,
-      max: system.isHarmony ? HarmonyVpn.maxMtu : maxTunMtu,
-      select: (state) => system.isHarmony
-          ? HarmonyVpn.effectiveMtu(state.tun.mtu)
-          : state.tun.mtu,
+      max: platformCapabilities.mtuLimit ?? maxTunMtu,
+      select: (state) =>
+          platformCapabilities.effectiveMtu(state.tun.mtu, minTunMtu),
       update: (state, value) => state.copyWith.tun(mtu: value),
     ),
     ConfigOptionsItem<String>(
@@ -515,7 +514,7 @@ class VpnSections extends ConsumerWidget {
         generateSection(
           items: [
             const VPNItem(),
-            if (system.isHarmony)
+            if (platformCapabilities.appCatalog)
               ListItem.open(
                 title: Text(appLocalizations.harmonyAppProxy),
                 widget: const HarmonyAccessView(),
@@ -525,7 +524,7 @@ class VpnSections extends ConsumerWidget {
         generateSection(
           title: 'VPN',
           items: [
-            if (system.isHarmony) ...const [
+            if (platformCapabilities.systemNetworkSettings) ...const [
               HarmonyNetworkItem(),
               HarmonyNetworkItem(certificates: true),
             ] else ...const [
@@ -536,7 +535,7 @@ class VpnSections extends ConsumerWidget {
             const Ipv6Item(),
             const DNSHijackingItem(),
           ],
-          footer: system.isHarmony
+          footer: platformCapabilities.systemNetworkSettings
               ? appLocalizations.harmonyVpnLimits
               : [
                   if (authenticationEnable)
@@ -603,7 +602,7 @@ class NetworkListView extends StatelessWidget {
         bottom: 16 + context.bottomInset,
       ),
       children: [
-        if (system.usesMobileCore) const VpnSections(),
+        if (platformCapabilities.mobileVpn) const VpnSections(),
         if (system.isDesktop) const SystemProxySection(),
         const NetworkOptionsSection(),
         TunSection(

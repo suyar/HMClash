@@ -5,8 +5,6 @@ import 'dart:typed_data';
 import 'package:fl_clash/core/api/channels/ffi_channel.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
 
-enum HarmonySessionChange { handoff }
-
 class HarmonyLibrary implements ConcordLibrary {
   final HarmonyVpn vpn;
   late final NativeConcordLibrary _local = NativeConcordLibrary.open();

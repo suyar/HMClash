@@ -132,7 +132,7 @@ List<LiveStatus> watchLiveStatuses(WidgetRef ref) {
       CoreLiveStatus(
         core,
         serviceRunning: ref.watch(
-          serviceViewProvider.select((s) => s.last?.run != null),
+          serviceViewProvider.select((s) => s.running ?? false),
         ),
       ),
     for (final source in liveStatusSources) ...source.watch(ref),

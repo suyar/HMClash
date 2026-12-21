@@ -6,7 +6,8 @@ import 'package:fl_clash/core/api/frame_channel.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/lib.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/mobile_service.dart';
+import 'package:fl_clash/platform/contracts/mobile_service.dart';
+import 'package:fl_clash/plugins/mobile_platform.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -109,7 +110,7 @@ void main() {
       when(host.init).thenAnswer((_) async => '');
       final mobile = CoreLib.scoped(host, api: api);
       try {
-        expect(mobile.androidService, isNull);
+        expect(androidServiceOf(mobile.mobileHost), isNull);
         expect((await mobile.start()).outcome, CoreLifecycleOutcome.applied);
         final generation = frames.generation;
         expect(generation, isNotNull);
@@ -374,7 +375,7 @@ void main() {
       await lib.start();
       service.calls.clear();
 
-      final android = lib.androidService!;
+      final android = androidServiceOf(lib.mobileHost)!;
       await android.start(1);
       expect(await android.stop().$2, isTrue);
       expect(service.calls, ['start', 'stop']);
@@ -383,7 +384,7 @@ void main() {
     test('neither asks the Core', () async {
       await lib.start();
 
-      final android = lib.androidService!;
+      final android = androidServiceOf(lib.mobileHost)!;
       await android.start(1);
       await android.stop().$2;
 

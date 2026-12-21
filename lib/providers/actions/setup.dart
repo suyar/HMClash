@@ -74,26 +74,15 @@ class SetupAction extends _$SetupAction
 
   late final _RunDispatch _dispatch = switch (ref.read(safeModeProvider)
       ? null
-      : _core.androidService) {
-    final service? => _AndroidRun(this, ref, service),
-    null when system.isHarmony && !ref.read(safeModeProvider) => _HarmonyRun(
-      this,
-      ref,
-      harmonyService,
-    ),
-    null => _DesktopRun(this, ref),
+      : _core.mobileHost) {
+    final HarmonyService host => _HarmonyRun(this, ref, host),
+    final Service host => _AndroidRun(this, ref, host),
+    _ => _DesktopRun(this, ref),
   };
 
   /// With no service to have kept a run, only auto-run asks for one.
   @protected
   Future<int?> restoreService(bool autoRun) async {
-    if (system.isHarmony && !ref.read(safeModeProvider)) {
-      final since = harmonyService.tunnelStarted;
-      if (since != null) return since.millisecondsSinceEpoch;
-      if (bootGuard.takeVpnResume() && ref.read(vpnSettingProvider).enable) {
-        return 0;
-      }
-    }
     return autoRun ? 0 : null;
   }
 
@@ -261,7 +250,7 @@ class SetupAction extends _$SetupAction
   }
 
   _RunRequest _beginRun(_RunRequest run) {
-    if ((run.running && run.revision == null) || _dispatch is _HarmonyRun) {
+    if ((run.running && run.revision == null) || _dispatch.claimsStops) {
       _dispatch.claim(run);
     }
     _restoring = null;
@@ -480,35 +469,8 @@ class SetupAction extends _$SetupAction
   }
 
   Future<void> restartVpn(VpnRestartTarget target) async {
-    if (system.isHarmony) {
-      final dispatch = _dispatch;
-      final run = _latestRunRequest;
-      if (dispatch is _HarmonyRun && run != null) {
-        await dispatch.restart(run, target);
-      }
-      return;
-    }
-    final dispatch = _dispatch;
     final run = _latestRunRequest;
-    if (dispatch is! _AndroidRun || run == null) return;
-    final restart = _VpnRestart(target, dispatch._service.frames.generation);
-    final control = run.revision;
-    final task = _preparing;
-    if (task == null) await _initialRun;
-    final send = await _listenerScheduler.run(() async {
-      if (!_isCurrent(run) ||
-          run.revision != control ||
-          run.phase != _DispatchPhase.sent ||
-          !dispatch.canRestart(run, restart)) {
-        return false;
-      }
-      if (_preparing != task || task != null && task.target != run) {
-        return false;
-      }
-      run.phase = restart;
-      return task == null;
-    });
-    if (send) await dispatch.send(run);
+    if (run != null) await _dispatch.restart(run, target);
   }
 
   void _rollbackRunning(_RunRequest request) {

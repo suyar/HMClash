@@ -1,8 +1,23 @@
 part of '../action.dart';
 
-final class _HarmonyRun extends _DesktopRun {
+final class _HarmonyRun extends _ListenerRun {
   _HarmonyRun(super.setup, super.ref, this.host);
   final HarmonyService host;
+
+  @override
+  bool get claimsStops => true;
+
+  @override
+  (int?, Future<int?>) restore(bool autoRun) => (null, _restore(autoRun));
+
+  Future<int?> _restore(bool autoRun) async {
+    final since = host.tunnelStarted;
+    if (since != null) return since.millisecondsSinceEpoch;
+    if (bootGuard.takeVpnResume() && _ref.read(vpnSettingProvider).enable) {
+      return 0;
+    }
+    return _setup.restoreService(autoRun);
+  }
 
   Future<void> _startVpn(
     VpnOptions options,
@@ -100,6 +115,7 @@ final class _HarmonyRun extends _DesktopRun {
     }
   }
 
+  @override
   Future<void> restart(_RunRequest run, VpnRestartTarget target) =>
       _setup._listenerScheduler.run(() async {
         final state = host.harmonyState;

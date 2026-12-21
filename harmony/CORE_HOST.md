@@ -21,7 +21,17 @@
 
 ## 平台分工
 
-鸿蒙挂载 [HarmonyManager](../lib/manager/harmony_manager.dart)，负责目录同步、前后台切换和扩展退出后的恢复。核心与流量统计通过 [MobileService](../lib/plugins/mobile_service.dart) 访问帧通道和统计队列。[平台选择](../lib/plugins/mobile_platform.dart) 在鸿蒙复用 [HarmonyService](../lib/plugins/harmony_service.dart)，在 Android 使用原生服务。鸿蒙启动核心时跳过 Android 的共享状态同步，启动 VPN 时单独读取 Concord 配置和鸿蒙支持的隧道参数。
+鸿蒙挂载 [HarmonyManager](../lib/manager/harmony_manager.dart)，负责目录同步、前后台切换和扩展退出后的恢复。[平台选择](../lib/plugins/mobile_platform.dart) 在鸿蒙复用 [HarmonyService](../lib/plugins/harmony_service.dart)，在 Android 使用原生服务。共享核心通过 [MobileService、ProfileSession 和 UsageService](../lib/platform/contracts/mobile_service.dart) 访问帧通道、已应用配置和统计队列。只有 [Android 会话适配器](../lib/platform/android/session.dart) 在连接后同步共享配置。
+
+| 修改位置 | 约束 |
+| --- | --- |
+| [原生通道](../lib/platform/harmony/bridge/harmony_bridge.dart) | 保持单一通道。启动探测和网络事件由上层调用核心，通道本身不得导入服务或控制器。 |
+| [启停调度](../lib/providers/actions/setup_run.dart) | 鸿蒙与桌面共用串行调度和过期请求检查。[鸿蒙策略](../lib/providers/actions/harmony_run.dart) 独立处理恢复、挂载、暂停和重启。Android 的命令序号和回执只在 Android 策略中处理。 |
+| [运行快照](../lib/platform/harmony/run_snapshot.dart) | 请求状态跟随应用运行时钟，实际运行取自已确认的隧道或普通代理。重连期间保留已确认状态，未取得快照时允许界面回退到运行时钟。 |
+| [统计策略](../lib/platform/contracts/usage_policy.dart) | 本地核心由应用采样，托管后由扩展采样。重连时暂停采样指令，恢复会话时重建订阅。 |
+| [平台能力](../lib/platform/contracts/capabilities.dart) | 设置项与有效配置共用开关和 MTU 上限。签名、授权和接口可用性仍须在设备上判断。 |
+
+合并上游后运行 `python harmony/release.py verify`。检查覆盖平台接口和通道的本地依赖、循环引用、共享核心直连具体服务以及鸿蒙策略继承其他平台的情况。新增接口时同步补充 [边界测试](test_release.py)，并核对 [升级风险分类](upgrade.py)。
 
 仪表盘和代理页在鸿蒙使用实际运行时长、暂停状态和核心回报，不订阅 Android 服务。流量统计优先显示本机目录名称，其次使用系统选择器保存的名称，缺少名称时显示包名。Android 的系统代理、允许绕过 VPN 和代理绕过域名不会进入鸿蒙隧道设置。保留 Android 工程便于后续合并及核对上游行为。
 

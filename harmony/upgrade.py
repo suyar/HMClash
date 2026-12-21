@@ -55,7 +55,8 @@ def simulate(repo, head, target):
 RULES = (
     ('high', '核心和隧道', ('concord', 'lib/core/', 'lib/manager/core', 'lib/manager/vpn',
                        'lib/providers/actions/setup', 'lib/providers/actions/core', 'lib/plugins/service',
-                       'android/service/', 'android/core/', 'ohos/', 'harmony/'),
+                       'android/service/', 'android/core/', 'ohos/', 'harmony/', 'lib/platform/',
+                       'lib/providers/actions/harmony_run', 'lib/providers/app.dart'),
      '复核 RPC、ABI、配置应用及扩展生命周期，真机检查未开启 VPN、启停、后台重连和 DNS。'),
     ('high', '数据迁移', ('lib/database/', 'lib/models/', 'lib/providers/actions/backup'),
      '核对数据库及配置迁移，验证旧数据升级、备份及恢复。'),

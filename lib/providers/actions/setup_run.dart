@@ -18,6 +18,9 @@ abstract class _RunDispatch {
 
   /// Whether a Core restart ends the run, leaving the fresh Core to be told of it.
   bool get endsWithCore;
+  bool get claimsStops => false;
+
+  Future<void> restart(_RunRequest run, VpnRestartTarget target) async {}
 
   /// The command that asks, if the platform numbers them, and since when the
   /// run to keep has run, in milliseconds: 0 for one yet to start, null for none.
@@ -38,8 +41,8 @@ abstract class _RunDispatch {
   });
 }
 
-final class _DesktopRun extends _RunDispatch {
-  _DesktopRun(super._setup, super._ref);
+abstract base class _ListenerRun extends _RunDispatch {
+  _ListenerRun(super._setup, super._ref);
 
   @override
   bool get endsWithCore => true;
@@ -84,8 +87,21 @@ final class _DesktopRun extends _RunDispatch {
     return _setup._acrossRestart(deliver);
   }
 
+  DateTime get startTime;
+  Future<bool> deliverListener(
+    _RunRequest run,
+    bool listen,
+    bool Function() wanted,
+  );
+}
+
+final class _DesktopRun extends _ListenerRun {
+  _DesktopRun(super.setup, super.ref);
+
+  @override
   DateTime get startTime => clock.now();
 
+  @override
   Future<bool> deliverListener(
     _RunRequest run,
     bool listen,
@@ -189,6 +205,28 @@ final class _AndroidRun extends _RunDispatch {
     final revision? => _service.rollback(revision).$2,
     null => null,
   };
+
+  @override
+  Future<void> restart(_RunRequest run, VpnRestartTarget target) async {
+    final restart = _VpnRestart(target, _service.frames.generation);
+    final control = run.revision;
+    final task = _setup._preparing;
+    if (task == null) await _setup._initialRun;
+    final shouldSend = await _setup._listenerScheduler.run(() async {
+      if (!_setup._isCurrent(run) ||
+          run.revision != control ||
+          run.phase != _DispatchPhase.sent ||
+          !canRestart(run, restart)) {
+        return false;
+      }
+      if (_setup._preparing != task || task != null && task.target != run) {
+        return false;
+      }
+      run.phase = restart;
+      return task == null;
+    });
+    if (shouldSend) await send(run);
+  }
 
   bool canRestart(_RunRequest run, _VpnRestart restart) {
     final view = _ref.read(androidServiceViewProvider);

@@ -940,7 +940,7 @@ final class VpnOptionsProvider
   }
 }
 
-String _$vpnOptionsHash() => r'bd913befaffe6d85d69037718061954420cd9094';
+String _$vpnOptionsHash() => r'594db27215290937f0cb75b569b2edfeb9330d39';
 
 @ProviderFor(AccessControlState)
 final accessControlStateProvider = AccessControlStateProvider._();
@@ -2711,7 +2711,7 @@ final class IsStartProvider extends $FunctionalProvider<bool, bool, bool>
   }
 }
 
-String _$isStartHash() => r'476cbfa49e6db0de0a558d0d509a892b11a7b477';
+String _$isStartHash() => r'b3509c0ea040b647836735142995302a14d23a91';
 
 @ProviderFor(proxiesTabControllerState)
 final proxiesTabControllerStateProvider = ProxiesTabControllerStateProvider._();

@@ -66,12 +66,7 @@ class StatusCard extends ConsumerWidget {
     final running = ref.watch(isStartProvider);
     final suspended = running && ref.watch(servicePausedProvider);
     final active =
-        ref.watch(
-          serviceViewProvider.select(
-            (s) => s.last == null ? null : s.last!.run != null,
-          ),
-        ) ??
-        running;
+        ref.watch(serviceViewProvider.select((s) => s.running)) ?? running;
     final animate =
         ref.watch(serviceViewProvider.select((s) => s.animation)) ?? running;
     final metrics = statusMetricsOf(density);

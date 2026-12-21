@@ -331,7 +331,7 @@ Future<List<String>> vpnRouteAddress(Ref ref) async {
 
 @Riverpod(keepAlive: true)
 Future<VpnOptions> vpnOptions(Ref ref) async {
-  final networkSetting = system.isHarmony
+  final networkSetting = !platformCapabilities.vpnSystemProxy
       ? null
       : ref.watch(
           networkSettingProvider.select(
@@ -349,7 +349,7 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
   final vpnSetting = ref.watch(vpnSettingProvider);
   final safeMode = ref.watch(safeModeProvider);
   final routeAddress = ref.watch(vpnRouteAddressProvider.future);
-  final modules = system.isHarmony
+  final modules = !platformCapabilities.vpnSystemProxy
       ? null
       : ref.watch(mitmModuleNetworkProvider.future);
   final tun = clashConfig.tun;
@@ -366,7 +366,7 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
     ipv6: vpnSetting.ipv6,
     dnsHijacking: vpnSetting.dnsHijacking,
     accessControlProps: vpnSetting.accessControlProps,
-    allowBypass: !system.isHarmony && vpnSetting.allowBypass,
+    allowBypass: platformCapabilities.allowBypass && vpnSetting.allowBypass,
     bypassDomain: networkSetting == null || modules == null
         ? const []
         : (await modules).bypassDomain?.applyTo(networkSetting.bypassDomain) ??

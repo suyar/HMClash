@@ -5,13 +5,9 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/app.dart';
-import 'package:fl_clash/plugins/harmony_geo.dart';
-import 'package:fl_clash/plugins/harmony_service.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:fl_clash/platform/geo_assets.dart';
+import 'package:fl_clash/platform/contracts/mobile_service.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:flutter/services.dart';
-import 'package:path/path.dart';
 
 /// The lifecycle of the Core and its [api], with the few operations that
 /// compose several calls or turn app models into API arguments.
@@ -39,26 +35,8 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
 
   static Future<void> initGeo() async {
     final homePath = await appPath.homeDirPath;
-    const geoFileNameList = [MMDB, GEOSITE];
     try {
-      if (system.isHarmony) return await installHarmonyDatabases(homePath);
-      for (final geoFileName in geoFileNameList) {
-        final geoFile = File(join(homePath, geoFileName));
-        final isExists = await geoFile.exists();
-        if (isExists) {
-          continue;
-        }
-        final asset = 'assets/data/$geoFileName';
-        // rootBundle inflates the asset on the platform thread, which Android
-        // shares with the UI: the files stall frames for over 100 ms.
-        if (app case final app?) {
-          await app.extractAsset(asset, geoFile.path);
-          continue;
-        }
-        final data = await rootBundle.load(asset);
-        final List<int> bytes = data.buffer.asUint8List();
-        await geoFile.writeAsBytes(bytes, flush: true);
-      }
+      await installGeoAssets(homePath);
     } catch (e) {
       commonPrint.log(
         'Failed to initialize geo data: $e',
@@ -68,15 +46,20 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     }
   }
 
-  Service? get androidService => switch (_backend) {
-    final CoreLib lib => lib.androidService,
+  MobileService? get mobileHost => switch (_backend) {
+    final CoreLib lib => lib.mobileHost,
     _ => null,
+  };
+
+  bool get hasHostedCore => switch (mobileHost) {
+    final ProfileSession<SetupParams> host => host.initialized,
+    _ => false,
   };
 
   Future<void> init(int version) async {
     await ensureHomeDir();
     await initGeo();
-    if (system.isHarmony && harmonyService.harmonyHosted) return;
+    if (hasHostedCore) return;
     await api.init(home: await appPath.homeDirPath, sdkInt: version);
   }
 
@@ -179,9 +162,9 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
       host: params.host,
       generation: generation,
     );
-    if (system.isHarmony) {
+    if (mobileHost case final ProfileSession<SetupParams> session) {
       await apply;
-      harmonyService.appliedSetup = params;
+      session.appliedSetup = params;
       onApplied?.call();
       await preloadInvoke?.call();
       return;

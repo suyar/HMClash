@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/wifi_ssid.dart';
-import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/platform/harmony/network/harmony_network.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/on_demand.dart';
@@ -46,7 +46,7 @@ class _ConnectivityManagerState extends ConsumerState<ConnectivityManager> {
     final stream =
         widget.connectivityStream ??
         (system.isHarmony
-            ? HarmonyHost.networkChanges()
+            ? HarmonyNetwork.networkChanges()
             : system.isAndroid
             ? app!.networkChanges
             : networkChanges());

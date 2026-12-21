@@ -11,6 +11,7 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/manager/manager.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/platform/harmony/startup.dart';
 import 'package:fl_clash/plugins/harmony.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -85,7 +86,7 @@ class ApplicationState extends ConsumerState<Application> {
         await bootstrap.attach();
         if (system.isHarmony &&
             (safeModeBuild || HarmonyHost.loopbackTest || HarmonyVpn.enabled)) {
-          unawaited(HarmonyHost.verifyStartup());
+          unawaited(verifyHarmonyStartup());
         }
       } else {
         exit(0);

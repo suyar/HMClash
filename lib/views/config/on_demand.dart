@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fl_clash/platform/capabilities.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/wifi_ssid.dart';
@@ -374,7 +375,8 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
   Widget build(BuildContext context) {
     final excludeSSIDs = ref.watch(excludeSSIDsProvider);
     final selectedItems = ref.watch(itemsProvider(key));
-    final showWifi = system.isHarmony && !ref.watch(safeModeProvider);
+    final showWifi =
+        platformCapabilities.wifiExclusions && !ref.watch(safeModeProvider);
     return Scaffold(
       body: CustomScrollView(
         slivers: [

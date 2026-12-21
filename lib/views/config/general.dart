@@ -1,3 +1,4 @@
+import 'package:fl_clash/platform/capabilities.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
@@ -267,7 +268,7 @@ class GeneralView extends ConsumerWidget {
 
   List<Widget> _startupItems(AppLocalizations appLocalizations) {
     return [
-      if (system.isDesktop || system.isAndroid)
+      if (platformCapabilities.autoLaunch)
         _appSettingToggle(
           title: (l) => l.autoLaunch,
           select: (state) => state.autoLaunch,
@@ -293,14 +294,15 @@ class GeneralView extends ConsumerWidget {
         select: (state) => state.minimizeOnExit,
         update: (state, value) => state.copyWith(minimizeOnExit: value),
       ),
-      if (system.isAndroid)
+      if (platformCapabilities.hideFromRecents)
         _appSettingToggle(
           title: (l) => l.exclude,
           select: (state) => state.hidden,
           update: (state, value) => state.copyWith(hidden: value),
         ),
-      if (system.isHarmony) const HarmonyNotificationItem(),
-      if (system.usesMobileCore)
+      if (platformCapabilities.notificationPermission)
+        const HarmonyNotificationItem(),
+      if (platformCapabilities.mobileVpn)
         _appSettingToggle(
           title: (l) => l.showNotificationStopAction,
           select: (state) => state.showNotificationStopAction,
@@ -431,7 +433,7 @@ class GeneralView extends ConsumerWidget {
           generateSection(
             title: appLocalizations.startupAndBackground,
             items: _startupItems(appLocalizations),
-            footer: system.isHarmony
+            footer: platformCapabilities.extensionBackground
                 ? '${appLocalizations.autoRunDesc}\n${appLocalizations.harmonyVpnBackground}'
                 : appLocalizations.autoRunDesc,
           ),

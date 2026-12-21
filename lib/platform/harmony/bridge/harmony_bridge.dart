@@ -1,0 +1,191 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fl_clash/common/boot_record.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+AppExitInfo? harmonyExitInfo(List<Object?>? values) {
+  if (values case [final int code, final raw, ...]) {
+    final stamp = int.tryParse('$raw');
+    if (stamp == null || stamp <= 0) return null;
+    final reason = switch (code) {
+      1 || 5 => AppExitReason.anr,
+      2 => AppExitReason.exitSelf,
+      3 => AppExitReason.crashNative,
+      4 => AppExitReason.crash,
+      6 || 7 => AppExitReason.excessiveResourceUsage,
+      8 => AppExitReason.packageUpdated,
+      9 => AppExitReason.userRequested,
+      10 => AppExitReason.signaled,
+      _ => AppExitReason.unknown,
+    };
+    final ms = switch (stamp) {
+      < 100000000000 => stamp * 1000,
+      >= 100000000000000000 => stamp ~/ 1000000,
+      >= 100000000000000 => stamp ~/ 1000,
+      _ => stamp,
+    };
+    return AppExitInfo(
+      reason: reason,
+      timestamp: ms,
+      recovered: values.length == 3 && values.last == true,
+    );
+  }
+  return null;
+}
+
+abstract final class HarmonyBridge {
+  static const appName = 'HMClash';
+  static const bundle = 'com.follow.hmclash';
+  static const loopbackTest = bool.fromEnvironment('HARMONY_LOOPBACK_TEST');
+
+  static Future<void> verifyTraffic(int port) async {
+    const limit = Duration(seconds: 6);
+    Future<void> check(String name, String proxy) async {
+      final client = HttpClient()
+        ..connectionTimeout = limit
+        ..findProxy = (_) => proxy;
+      String status;
+      try {
+        final request = await client
+            .getUrl(Uri.https('developer.huawei.com', '/'))
+            .timeout(limit);
+        request.followRedirects = false;
+        final response = await request.close().timeout(limit);
+        status = 'HTTP ${response.statusCode}';
+        await response.drain<void>().timeout(limit);
+      } on HandshakeException catch (error) {
+        status = error.toString().contains('CERTIFICATE_VERIFY_FAILED')
+            ? 'certificate error'
+            : 'TLS interrupted';
+      } on SocketException catch (error) {
+        status = 'socket ${error.osError?.errorCode}';
+      } catch (error) {
+        status = error.runtimeType.toString();
+      } finally {
+        client.close(force: true);
+      }
+      await channel.invokeMethod<void>('traffic', '$name $status');
+    }
+
+    await Future.wait([
+      check('system', 'DIRECT'),
+      check('mixed', 'PROXY 127.0.0.1:$port'),
+    ]);
+  }
+
+  static Future<void> checkListener(int port) async {
+    const timeout = Duration(seconds: 5);
+    final host = InternetAddress.loopbackIPv4;
+    final server = await HttpServer.bind(host, 0);
+    final client = HttpClient()
+      ..connectionTimeout = timeout
+      ..findProxy = (_) => 'PROXY 127.0.0.1:$port';
+    final nonce = DateTime.now().microsecondsSinceEpoch.toString();
+    server.listen((request) {
+      request.response.write(nonce);
+      unawaited(request.response.close());
+    });
+    try {
+      final request = await client
+          .get(host.address, server.port, '/')
+          .timeout(timeout);
+      final response = await request.close().timeout(timeout);
+      final proxyPort = response.connectionInfo?.remotePort;
+      final body = await utf8.decoder.bind(response).join().timeout(timeout);
+      if (body != nonce || proxyPort != port) {
+        throw StateError('HTTP proxy round trip failed');
+      }
+      final socket = await Socket.connect(host, port, timeout: timeout);
+      try {
+        socket.add([5, 1, 0]);
+        final answer = await socket
+            .expand((b) => b)
+            .take(2)
+            .toList()
+            .timeout(timeout);
+        if (answer.length != 2 || answer[0] != 5 || answer[1] != 0) {
+          throw StateError('SOCKS negotiation failed');
+        }
+      } finally {
+        socket.destroy();
+      }
+      await channel.invokeMethod<void>('loopbackPassed');
+    } finally {
+      client.close(force: true);
+      await server.close(force: true);
+    }
+  }
+
+  static void diagnose(String stage, Object error, StackTrace? stack) {
+    final frames = stack.toString().split('\n').take(6).join('\n');
+    unawaited(
+      channel
+          .invokeMethod<void>(
+            'diagnose',
+            '$stage ${error.runtimeType}\n$frames',
+          )
+          .catchError((Object _) {}),
+    );
+  }
+
+  static const channel = MethodChannel('flclash/harmony');
+
+  static Future<bool?> httpProxyEnabled() async {
+    try {
+      return await channel
+          .invokeMethod<bool>('httpProxyEnabled')
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> openNetworkSettings({required bool certificates}) async {
+    try {
+      return await channel.invokeMethod<bool>(
+            certificates ? 'openCaSettings' : 'openWlanSettings',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<AppExitInfo?> lastExit() async {
+    try {
+      return harmonyExitInfo(
+        await channel.invokeListMethod<Object?>('lastExit'),
+      );
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  static Future<bool> openUrl(Uri uri) async {
+    if (!{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
+      return false;
+    }
+    return await channel.invokeMethod<bool>('openUrl', uri.toString()) ?? false;
+  }
+
+  static final _info = channel.invokeMapMethod<String, Object>('environment');
+
+  static Future<T> field<T>(String key) async {
+    final value = (await _info)?[key];
+    if (value is T) return value;
+    throw StateError('Invalid HarmonyOS environment field $key');
+  }
+
+  static Future<Directory> directory(String name) async =>
+      Directory(await field<String>(name));
+
+  static Future<PackageInfo> package() async => PackageInfo(
+    appName: appName,
+    packageName: await field<String>('bundle'),
+    version: await field<String>('version'),
+    buildNumber: (await field<int>('build')).toString(),
+  );
+}

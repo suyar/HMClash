@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+import tempfile
 import unittest
 
 from concord_build import dns_handoff
@@ -6,11 +8,42 @@ from platform_check import check_isolation, check_payload, check_source
 from release import LOCK, ROOT, review_queue
 from stage import APP_PICKER_PERMISSION, branded_locale, entry_manifest
 from traffic import verify_trial
+from upgrade import assess
 
 
 class PlatformTest(unittest.TestCase):
     def test_current_sources(self):
         check_isolation(ROOT)
+
+    def test_platform_boundaries(self):
+        for path, source in [
+            ('lib/platform/contracts/run.dart', "export '../../plugins/service.dart';"),
+            ('lib/platform/harmony/network/events.dart', "import '../../android/session.dart';"),
+            ('lib/platform/harmony/bridge/channel.dart', "import 'package:fl_clash/core/controller.dart';"),
+            ('lib/core/controller.dart', "import '../plugins/harmony_service.dart';"),
+            ('lib/core/lib.dart', "import 'stub.dart' if (dart.library.io) '../plugins/service.dart';"),
+            ('lib/providers/actions/harmony_run.dart', 'class _HarmonyRun extends _DesktopRun {}'),
+        ]:
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                check_source(path, source)
+        check_source('lib/platform/contracts/contract.dart', "// import '../../plugins/app.dart';")
+        self.assertIn('high', assess(['lib/platform/contracts/run.dart'], False, False, False))
+
+    def test_bridge_cycle_and_indirect_service_dependency(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bridge = root / 'lib/platform/harmony/bridge'
+            bridge.mkdir(parents=True)
+            (bridge / 'a.dart').write_text("export 'b.dart';")
+            (bridge / 'b.dart').write_text("import 'a.dart';")
+            with self.assertRaisesRegex(ValueError, 'Platform cycle'):
+                check_isolation(root)
+            (bridge / 'b.dart').write_text("import '../../../common/boot_record.dart';")
+            common = root / 'lib/common'
+            common.mkdir()
+            (common / 'boot_record.dart').write_text("export '../plugins/harmony_service.dart';")
+            with self.assertRaisesRegex(ValueError, 'Platform dependency'):
+                check_isolation(root)
 
     def test_android_entry_points(self):
         for source in ["import 'package:fl_clash/plugins/service.dart';",

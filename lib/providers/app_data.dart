@@ -4,11 +4,10 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/database/usage.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/plugins/harmony_service.dart';
-import 'package:fl_clash/plugins/service.dart';
+import 'package:fl_clash/plugins/mobile_platform.dart';
 
 Future<void> clearAppData() async {
-  if (system.isHarmony) await harmonyService.clearUsage();
+  await usageBeforeReset?.clearUsage();
   await preferences.clearPreferences();
   try {
     await database.close();
@@ -36,5 +35,5 @@ Future<void> clearAppData() async {
     await File('$path-shm').safeDelete(recursive: true);
   }
   await Directory(await appPath.profilesPath).safeDelete(recursive: true);
-  if (system.isAndroid) await service?.clearUsage();
+  await usageAfterReset?.clearUsage();
 }

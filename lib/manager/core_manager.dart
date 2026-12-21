@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:fl_clash/plugins/harmony_service_state.dart';
-import 'package:fl_clash/plugins/harmony_service.dart';
+import 'package:fl_clash/platform/contracts/usage_policy.dart';
+import 'package:fl_clash/plugins/mobile_platform.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -46,7 +46,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
   @override
   void initState() {
     super.initState();
-    if (system.isHarmony) harmonyService.onHarmonySession = _resumeHarmonyFeeds;
+    setSessionListener(_resumeFeeds);
     _demand.addListener(_syncConnectionCounters);
     _crashes = _core.crashes.listen(_onCrash);
     ref.read(updatingActionProvider.notifier);
@@ -100,7 +100,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     });
     ref.listenManual(appVisibleProvider, (_, visible) {
       _setAway(!visible);
-      if (visible && _usageOn && !_recovering) {
+      if (visible && _usageOn && !_usagePolicy.suspended) {
         _collectUsage();
       }
       _syncUsage(syncRecording: false);
@@ -132,25 +132,22 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     }, fireImmediately: true);
   }
 
-  bool get _recovering =>
-      system.isHarmony &&
-      harmonyService.harmonyState.link == HarmonyLink.recovering;
+  UsagePolicy get _usagePolicy =>
+      usagePolicy(separate: ref.read(separateCoreProvider));
 
   /// Hosted cores own the sampling timer even while the UI is suspended.
   void _syncUsage({bool syncRecording = true}) {
-    if (_recovering) return;
-    final hosted = system.isHarmony
-        ? harmonyService.harmonyHosted
-        : !ref.read(separateCoreProvider);
+    final policy = _usagePolicy;
+    if (policy.suspended) return;
+    final hosted = policy.hosted;
     final on =
         ref.read(coreStatusProvider) == CoreStatus.connected &&
         ref.read(appSettingProvider).trafficStatistics &&
         (!hosted || ref.read(appVisibleProvider));
     if (syncRecording &&
-        system.isHarmony &&
-        hosted &&
+        policy.syncRecording &&
         ref.read(coreStatusProvider) == CoreStatus.connected) {
-      _syncHarmonyHistory();
+      _syncRecording();
     }
     if (on == _usageOn) {
       return;
@@ -165,10 +162,10 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     }
   }
 
-  void _syncHarmonyHistory() {
+  void _syncRecording() {
     final enabled = ref.read(appSettingProvider).trafficStatistics;
     unawaited(
-      harmonyService.setUsageRecording(enabled).catchError((Object error) {
+      mobileService.setUsageRecording(enabled).catchError((Object error) {
         commonPrint.log(
           'VPN usage switch failed: ${compactError(error)}',
           logLevel: LogLevel.warning,
@@ -199,7 +196,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     }
   }
 
-  void _resumeHarmonyFeeds() {
+  void _resumeFeeds() {
     if (!mounted || ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }
@@ -299,7 +296,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
 
   @override
   void dispose() {
-    if (system.isHarmony) harmonyService.onHarmonySession = null;
+    setSessionListener(null);
     _demand.removeListener(_syncConnectionCounters);
     unawaited(_crashes?.cancel());
     _closeFeeds();

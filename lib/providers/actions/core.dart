@@ -16,7 +16,7 @@ class CoreAction extends _$CoreAction {
     if (!isInit) {
       await _core.init(version);
     } else {
-      if (system.isHarmony && harmonyService.harmonyHosted) {
+      if (_core.hasHostedCore) {
         await _core.init(version);
       }
       await ref.read(providersProvider.notifier).syncProviders();
@@ -92,7 +92,7 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<void> reportNetworkChange() async {
-    if (system.isHarmony && harmonyService.harmonyHosted) return;
+    if (_core.hasHostedCore) return;
     if (ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }

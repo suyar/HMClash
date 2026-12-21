@@ -11,7 +11,8 @@ import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/platform/contracts/capabilities.dart';
+import 'package:fl_clash/platform/harmony/bridge/harmony_bridge.dart';
 import 'package:fl_clash/plugins/harmony_service_state.dart';
 
 typedef _Post =
@@ -26,7 +27,6 @@ typedef HarmonyApplications = ({List<String> names, int hidden});
 
 class HarmonyVpn {
   static const enabled = bool.fromEnvironment('HARMONY_VPN');
-  static const maxMtu = 1500;
   static int applicationLimit(int api) => api >= 23 ? 256 : 64;
 
   static int routeLimit(int api) => api >= 23 ? 10000 : 1024;
@@ -61,7 +61,7 @@ class HarmonyVpn {
   bool _changing = false;
 
   static int effectiveMtu(int mtu) =>
-      mtu == 0 ? maxMtu : mtu.clamp(minTunMtu, maxMtu);
+      PlatformCapabilities.harmony.effectiveMtu(mtu, minTunMtu);
 
   static VpnOptions effectiveOptions(VpnOptions options) => options.copyWith(
     mtu: effectiveMtu(options.mtu),
@@ -98,7 +98,7 @@ class HarmonyVpn {
           }
         }),
       ).timeout(const Duration(seconds: 5));
-      await HarmonyHost.channel.invokeMethod<void>('ipcPassed');
+      await HarmonyBridge.channel.invokeMethod<void>('ipcPassed');
     } finally {
       probe.detach();
       stop();
@@ -484,18 +484,18 @@ class HarmonyVpn {
   }
 
   static Future<File> _preference() async =>
-      File('${(await HarmonyHost.directory('cache')).path}/concord-host');
+      File('${(await HarmonyBridge.directory('cache')).path}/concord-host');
 
   Future<bool> releaseSavedInterface() async {
     final attempt = _recovery;
-    final files = await HarmonyHost.directory('files');
+    final files = await HarmonyBridge.directory('files');
     final saved = await File('${files.path}/harmony-vpn-id').exists();
     if (!saved || !_visible || attempt == null || attempt != _recovery) {
       return false;
     }
     // Only a VpnExtensionContext can release the saved ID. Never remount here.
     yieldCore();
-    await HarmonyHost.channel
+    await HarmonyBridge.channel
         .invokeMethod<void>('startVpn')
         .timeout(const Duration(seconds: 3));
     return true;
@@ -543,13 +543,13 @@ class HarmonyVpn {
 
   Future<void> startHost() async {
     if (active) return;
-    final api = await HarmonyHost.field<int>('api');
+    final api = await HarmonyBridge.field<int>('api');
     if (!enabled || api < 22) {
       throw UnsupportedError('HarmonyOS VPN requires API 22 and a VPN build');
     }
     try {
       await waitForHost(
-        HarmonyHost.channel.invokeMethod<void>('startVpn'),
+        HarmonyBridge.channel.invokeMethod<void>('startVpn'),
         attach,
       );
       try {
@@ -559,7 +559,7 @@ class HarmonyVpn {
       }
     } catch (_) {
       if (!active) {
-        await HarmonyHost.channel
+        await HarmonyBridge.channel
             .invokeMethod<void>('stopVpn')
             .timeout(const Duration(seconds: 2))
             .catchError((Object _) {});
@@ -569,7 +569,7 @@ class HarmonyVpn {
   }
 
   Future<void> mount(VpnOptions options) async {
-    final api = await HarmonyHost.field<int>('api');
+    final api = await HarmonyBridge.field<int>('api');
     final routes = validRoutes(options, api)
         ? await tunnelRoutes(options)
         : null;
@@ -644,7 +644,7 @@ class HarmonyVpn {
         // The system may have already stopped the extension.
       }
     }
-    await HarmonyHost.channel.invokeMethod<void>('stopVpn');
+    await HarmonyBridge.channel.invokeMethod<void>('stopVpn');
     detach();
   }
 

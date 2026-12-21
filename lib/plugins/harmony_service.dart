@@ -7,11 +7,12 @@ import 'package:fl_clash/plugins/harmony_library.dart';
 import 'package:fl_clash/plugins/harmony_service_state.dart';
 import 'package:fl_clash/plugins/harmony_usage.dart';
 import 'package:fl_clash/plugins/harmony_vpn.dart';
-import 'package:fl_clash/plugins/mobile_service.dart';
+import 'package:fl_clash/platform/contracts/mobile_service.dart';
 
 final harmonyService = HarmonyService._();
 
-final class HarmonyService implements MobileService {
+final class HarmonyService
+    implements MobileService, ProfileSession<SetupParams> {
   HarmonyService._();
 
   @override
@@ -39,6 +40,10 @@ final class HarmonyService implements MobileService {
   );
   void Function()? onHarmonyStopped;
   void Function()? onHarmonySession;
+  @override
+  bool get initialized => harmonyHosted;
+
+  @override
   SetupParams? appliedSetup;
   HarmonyServiceState get harmonyState => _vpn.state;
   VpnOptions? get runningOptions => _vpn.state.options;
@@ -54,14 +59,14 @@ final class HarmonyService implements MobileService {
 
   void _switchSession() {
     if (frames.generation == null) return;
-    frames.disconnect(HarmonySessionChange.handoff);
+    frames.disconnect(MobileSessionChange.handoff);
     frames.connect();
     onHarmonySession?.call();
   }
 
   Future<void> hostHarmony() async {
     if (harmonyHosted) return;
-    frames.disconnect(HarmonySessionChange.handoff);
+    frames.disconnect(MobileSessionChange.handoff);
     HarmonyVpn.yieldCore();
     try {
       await _vpn.startHost();
