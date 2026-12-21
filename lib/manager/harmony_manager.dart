@@ -27,7 +27,7 @@ class _HarmonyManagerState extends ConsumerState<HarmonyManager> {
     super.initState();
     unawaited(harmonyCatalog.load());
     ref.listenManual(initProvider, (_, ready) {
-      if (!ready || ref.read(safeModeProvider)) return;
+      if (!ready || ref.read(isDeveloperBuildProvider)) return;
       _catalogSync.listen(
         reload: harmonyService.reloadHarmonyCatalog,
         report: (result, applied) {

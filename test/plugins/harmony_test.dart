@@ -352,15 +352,9 @@ void main() {
         await ready;
       }
 
-      Future<void> rejected() => expectLater(
+      Future<void> rejected([String code = 'transport_error']) => expectLater(
         client.callReady('core.capabilities', decode: (value) => value),
-        throwsA(
-          isA<CoreMethodException>().having(
-            (e) => e.code,
-            'code',
-            'transport_error',
-          ),
-        ),
+        throwsA(isA<CoreMethodException>().having((e) => e.code, 'code', code)),
       );
 
       await hello(first);
@@ -385,9 +379,14 @@ void main() {
       expect(disconnects, [MobileSessionChange.handoff]);
       expect(client.readyGeneration, 2);
       vpn.detach();
-      await rejected();
+      await rejected('transport_disconnected');
       expect(frames.generation, isNull);
-      expect(disconnects.last, isA<StateError>());
+      expect(
+        disconnects.last,
+        isA<CoreMethodException>()
+            .having((e) => e.code, 'code', 'transport_disconnected')
+            .having((e) => e.details, 'details', isA<StateError>()),
+      );
     });
   }
 

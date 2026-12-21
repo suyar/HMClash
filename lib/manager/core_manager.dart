@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:fl_clash/platform/contracts/usage_policy.dart';
 import 'package:fl_clash/plugins/mobile_platform.dart';
+import 'package:collection/collection.dart';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -85,6 +87,18 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
       if (prev?.value != null &&
           next.hasValue &&
           ref.read(patchClashConfigProvider).mitm.enable) {
+        ref
+            .read(setupActionProvider.notifier)
+            .applyProfileDebounce(silence: true);
+      }
+    });
+    ref.listenManual(enabledMitmModulesProvider.select(_enabledTexts), (
+      prev,
+      next,
+    ) {
+      if (prev != null &&
+          next != null &&
+          !const ListEquality<(int, String)>().equals(prev, next)) {
         ref
             .read(setupActionProvider.notifier)
             .applyProfileDebounce(silence: true);
@@ -389,16 +403,10 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
     if (generation == null) {
       return;
     }
-    final mark = await preferences.getAppliedConfigMark();
-    if (!mounted) {
-      return;
-    }
     try {
       final state = await _core.api.general();
       if (mounted) {
-        _writeState(
-          _sync.settle(generation, state, fellBack: mark.isEmptyFallback),
-        );
+        _writeState(_sync.settle(generation, state));
       }
     } catch (error) {
       if (error is CoreMethodException && error.code == 'conflict') {
@@ -496,6 +504,8 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
 
   void _onEngineStatus(EngineStatus status) {
     ref.read(serviceFaultsProvider.notifier).value = status.faults;
+    // Android attributes a failure to a run in the service observation. A raw engine event has no run ID.
+    if (!system.isDesktop) return;
     final tunFault = status.faults
         .where((fault) => fault.service == FaultService.tun)
         .firstOrNull;
@@ -528,7 +538,7 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
-    final link = scriptNotificationLink(notice.url);
+    final link = httpUri(notice.url);
     throttler.call(
       FunctionTag.scriptNotification,
       () => dialogs.showBanner(
@@ -560,11 +570,8 @@ class _CoreContainerState extends ConsumerState<CoreManager> {
   }
 }
 
-Uri? scriptNotificationLink(String url) {
-  final link = Uri.tryParse(url);
-  return link != null &&
-          (link.isScheme('http') || link.isScheme('https')) &&
-          link.host.isNotEmpty
-      ? link
-      : null;
-}
+List<(int, String)>? _enabledTexts(
+  AsyncValue<List<({MitmModule module, MitmModuleDetails details})>> modules,
+) => modules.value
+    ?.map((entry) => (entry.module.id, entry.details.source))
+    .toList();

@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ffi' show Abi;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/plugins/mobile_platform.dart';
 import 'package:fl_clash/platform/contracts/mobile_service.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'api/core_api.dart';
@@ -46,6 +48,10 @@ class CoreLib extends CoreBackend {
           event.error != MobileSessionChange.handoff &&
           _connected &&
           !_closed) {
+        commonPrint.log(
+          'Core session lost (${Abi.current()}, generation ${event.generation}): ${event.error}',
+          logLevel: LogLevel.warning,
+        );
         _crashController.add(
           coreSessionLostMessage(event.error, currentAppLocalizations),
         );
@@ -85,17 +91,36 @@ class CoreLib extends CoreBackend {
     if (_closed) {
       return _superseded(revision);
     }
-    final initializationError = await _service.init();
+    final timer = Stopwatch()..start();
+    void elapsed(String stage) {
+      commonPrint.log(
+        'Core startup (${Abi.current()}) $stage ${timer.elapsedMicroseconds} us',
+      );
+      timer.reset();
+    }
+
+    final String initializationError;
+    try {
+      initializationError = await _service.init();
+    } finally {
+      elapsed('service.init');
+    }
     if (initializationError.isNotEmpty) {
       throw StateError(initializationError);
     }
     if (_closed) {
       return _superseded(revision);
     }
-    _service.frames.connect();
+    try {
+      _service.frames.connect();
+    } finally {
+      elapsed('frames.connect');
+    }
     _connected = true;
     try {
-      if (synchronizeMobileSession(_service) case final pending?) await pending;
+      if (synchronizeMobileSession(_service, elapsed) case final pending?) {
+        await pending;
+      }
     } catch (_) {
       _disconnect();
       rethrow;

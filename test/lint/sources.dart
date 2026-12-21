@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 const sourceRoots = ['lib'];
+const uiSourceRoots = [...sourceRoots, 'plugins/prism_ui/lib'];
 
-List<FileSystemEntity> sourceEntities() => [
-  for (final root in sourceRoots) ...Directory(root).listSync(recursive: true),
+List<FileSystemEntity> sourceEntities([List<String> roots = sourceRoots]) => [
+  for (final root in roots) ...Directory(root).listSync(recursive: true),
 ];
 
 String sourcePath(FileSystemEntity entity) =>

@@ -32,7 +32,7 @@ class _TileContainerState extends ConsumerState<TileManager> {
     if (system.isHarmony) {
       ref.listenManual(initProvider, (_, ready) {
         if (ready &&
-            !ref.read(safeModeProvider) &&
+            !ref.read(isDeveloperBuildProvider) &&
             !bootGuard.decision.isDegraded) {
           unawaited(harmonyControls.listen(_control));
         }

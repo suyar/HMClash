@@ -2,7 +2,7 @@
 
 ## 要对齐的安卓行为
 
-上游 FlClash `v0.9.6` 的 [ServiceController](../android/app/src/main/kotlin/com/follow/clash/ServiceController.kt) 根据模式绑定 VPN 或普通代理服务。[Core](../android/core/src/main/java/com/follow/clash/core/Core.kt) 持有客户端，[VpnService](../android/service/src/main/java/com/follow/clash/service/VpnService.kt) 将虚拟网卡交给它。配置生效、代理监听和隧道启停是不同操作。Concord 的 `dns.listen` 随配置生效，在同一核心内执行 `engine.stop` 仍可保留 DNS。
+上游 FlClash `v0.9.7` 的 [ServiceController](../android/app/src/main/kotlin/com/follow/clash/ServiceController.kt) 根据模式绑定 VPN 或普通代理服务。[Core](../android/core/src/main/java/com/follow/clash/core/Core.kt) 持有客户端，[VpnService](../android/service/src/main/java/com/follow/clash/service/VpnService.kt) 将虚拟网卡交给它。配置生效、代理监听和隧道启停是不同操作。Concord 的 `dns.listen` 随配置生效，在同一核心内执行 `engine.stop` 仍可保留 DNS。
 
 已授权设备优先由 [VPN 扩展](../ohos/entry/src/main/ets/vpn/HarmonyVpn.ets) 托管 Concord。主进程通过 [HarmonyLibrary](../lib/plugins/harmony_library.dart) 转发 RPC。扩展在 [启动时](native/concord.go) 初始化控制会话，UI 连接只开客户端会话。普通代理调用 `engine.start`，系统 VPN 额外挂载 TUN。停止 VPN 时先停 TUN、销毁网卡并关闭通知，再按用户意图停止代理。停代理后，已应用配置中的 DNS 监听可以继续存在。
 

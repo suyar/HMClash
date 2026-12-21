@@ -14,7 +14,7 @@ from prepare import BUILD, ROOT, prepare_bridge
 from platform_check import check_payload
 from concord_build import build_concord, rust_env
 from release import LOCK, git, verify
-from stage import APP, APP_PICKER_PERMISSION, stage
+from stage import APP, APP_PICKER_PERMISSION, NATIVE_LIBS, stage
 
 SDK = BUILD / 'flutter'
 LIBS = ROOT / 'ohos/entry/libs/arm64-v8a'
@@ -103,9 +103,9 @@ def build_native(native):
         '-o', LIBS / 'libhmvpn.so')
     rust = rust_env(native)
     rust['RUSTUP_TOOLCHAIN'] = LOCK['rustVersion']
-    crate = ROOT / 'plugins/rust_api/rust'
+    crate = ROOT / 'plugins/native/rust'
     run('cargo', 'build', '--locked', '--release', '--target', RUST_TARGET, cwd=crate, env=rust)
-    shutil.copy2(crate / 'target' / RUST_TARGET / 'release/librust_api.so', LIBS)
+    shutil.copy2(crate / 'target' / RUST_TARGET / 'release/libnative.so', LIBS)
     sqlite = LOCK['sqlite']
     archive = BUILD / 'sqlite.zip'
     if not archive.exists():
@@ -163,9 +163,12 @@ def check_hap(path, release=False, app_picker=False):
                 raise RuntimeError('Unexpected HMClash icon layer: ' + layer)
         if app['version'] != {'name': LOCK['tag'][1:], 'code': LOCK['versionCode']}:
             raise RuntimeError('HAP version differs from the release lock')
-        libraries = ['libconcord.so', 'libconcord_tsnet.so', 'libhmcore.so', 'libhmvpn.so', 'libflutter.so', 'librust_api.so', 'libsqlite3.so']
+        libraries = [*NATIVE_LIBS, 'libflutter.so']
         if release:
             libraries.append('libapp.so')
+        if sorted(name for name in z.namelist() if name.endswith('.so')) != sorted(
+                'libs/arm64-v8a/' + name for name in libraries):
+            raise RuntimeError('Unexpected native library list in HAP')
         for name in libraries:
             data = z.read('libs/arm64-v8a/' + name)
             if data[:4] != b'\x7fELF' or data[18:20] != b'\xb7\0':
@@ -236,7 +239,7 @@ if __name__ == '__main__':
             '--dart-define=HARMONY_IPC_TEST=' + str(args.ipc_test).lower(),
             '--dart-define=HARMONY_TRAFFIC_TEST=' + str(args.traffic_test).lower(),
             '--dart-define=HARMONY_VPN=true' if args.release or args.vpn_test else
-            '--dart-define=HARMONY_LOOPBACK_TEST=true' if args.loopback_test else '--dart-define=SAFE_MODE=true',
+            '--dart-define=HARMONY_LOOPBACK_TEST=true' if args.loopback_test else '--dart-define=DEVELOPER=true',
             '--codesign' if args.signed else '--no-codesign', cwd=APP)
     finally:
         if probe:

@@ -74,7 +74,7 @@ class HarmonyVpn {
     final version = DynamicLibrary.open(
       'libconcord_tsnet.so',
     ).lookupFunction<Int32 Function(), int Function()>('cts_abi_version');
-    if (version() != 12) throw StateError('Concord tsnet ABI mismatch');
+    if (version() != 13) throw StateError('Concord tsnet ABI mismatch');
     final start = _native.lookupFunction<Int32 Function(), int Function()>(
       'HMProbe',
     );

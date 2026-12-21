@@ -11,8 +11,10 @@ MobileService get mobileService =>
 
 Service? androidServiceOf(MobileService? host) => host is Service ? host : null;
 
-Future<void>? synchronizeMobileSession(MobileService host) =>
-    host is Service ? synchronizeAndroidSession(host) : null;
+Future<void>? synchronizeMobileSession(
+  MobileService host,
+  void Function(String) elapsed,
+) => host is Service ? synchronizeAndroidSession(host, elapsed) : null;
 
 UsagePolicy usagePolicy({required bool separate}) {
   if (!system.isHarmony) {

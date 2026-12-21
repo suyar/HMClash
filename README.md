@@ -14,8 +14,8 @@ An open-source proxy client for HarmonyOS, built on [FlClash](https://github.com
 
 ## Project status
 
-HMClash is in development. This branch targets **ARM64 phones** and uses [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6) as its baseline.
-[HMClash v0.9.6+3](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.6%2B3) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. Back up your data before upgrading from 0.9.5. The database migrates from version 26 to 27. System VPN support is experimental and requires API 22 or later.
+HMClash is in development. This branch targets **ARM64 phones** and uses [FlClash v0.9.7](https://github.com/concord-net/FlClash/releases/tag/v0.9.7) as its baseline.
+[HMClash v0.9.7](https://github.com/suyar/HMClash/releases/tag/hmclash/v0.9.7) includes source and an **unsigned ARM64 HAP**. Sign it for your device before installing. Back up your data before upgrading from 0.9.5. The database migrates from version 26 to 27. System VPN support is experimental and requires API 22 or later.
 
 The `com.follow.hmclash` build has passed launch and core response checks on a Huawei Mate X5 running HarmonyOS 7.0 (API 26).
 See the [validation log](harmony/VALIDATION.md) for the current build’s test results and open cases.
@@ -58,7 +58,7 @@ The first build needs network access for GitHub submodules, Flutter OH on GitCod
 
 If your Git checkout already contains `harmony/build.py`, open the repository root and skip to step 2.
 
-Build the development version from `ohos`. To reproduce an earlier release, check out its HMClash tag and follow the instructions at that tag. The current build needs both submodules and the upstream `v0.9.6` tag.
+Build the development version from `ohos`. To reproduce an earlier release, check out its HMClash tag and follow the instructions at that tag. The current build needs both submodules and the upstream `v0.9.7` tag.
 
 ```powershell
 git clone -c core.autocrlf=false --branch ohos https://github.com/suyar/HMClash.git HMClash
@@ -90,7 +90,7 @@ git -c "url.https://github.com/.insteadOf=git@github.com:" submodule update --in
 python harmony/release.py verify
 ```
 
-Continue when you see `Verified v0.9.6`. If the tag is missing, run `git fetch --no-tags https://github.com/concord-net/FlClash.git tag v0.9.6` and repeat verification.
+Continue when you see `Verified v0.9.7`. If the tag is missing, run `git fetch --no-tags https://github.com/concord-net/FlClash.git tag v0.9.7` and repeat verification.
 
 ### 3. Build an unsigned HAP
 

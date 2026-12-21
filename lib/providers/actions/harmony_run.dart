@@ -1,16 +1,12 @@
 part of '../action.dart';
 
-final class _HarmonyRun extends _ListenerRun {
-  _HarmonyRun(super.setup, super.ref, this.host);
+final class _HarmonyRun {
+  _HarmonyRun(this._setup, this._ref, this.host);
+  final SetupAction _setup;
+  final Ref _ref;
   final HarmonyService host;
 
-  @override
-  bool get claimsStops => true;
-
-  @override
-  (int?, Future<int?>) restore(bool autoRun) => (null, _restore(autoRun));
-
-  Future<int?> _restore(bool autoRun) async {
+  Future<int?> restore(bool autoRun) async {
     final since = host.tunnelStarted;
     if (since != null) return since.millisecondsSinceEpoch;
     if (bootGuard.takeVpnResume() && _ref.read(vpnSettingProvider).enable) {
@@ -19,24 +15,24 @@ final class _HarmonyRun extends _ListenerRun {
     return _setup.restoreService(autoRun);
   }
 
-  Future<void> _startVpn(
-    VpnOptions options,
-    SetupParams Function() readSetup,
-    bool Function() wanted,
-  ) async {
+  Future<void> _startVpn(VpnOptions options, bool Function() wanted) async {
     final core = _setup._core;
     if (!host.harmonyHosted) {
+      final setup = host.appliedSetup;
+      if (setup == null) throw StateError('No applied profile for VPN handoff');
       await core.api.stopEngine();
       if (!wanted()) return;
       await host.hostHarmony();
-      final current = readSetup();
-      final setup = host.appliedSetup ?? current;
       await core.setupConfig(
-        params: setup.copyWith(
-          selectedMap: current.selectedMap,
-          options: current.options,
-          host: current.host,
+        profile: setup.profile,
+        selection: _ref.read(selectedMapProvider),
+        options: _ref.read(coreOptionsProvider),
+        host: hostSettingsOf(
+          _ref.read(patchClashConfigProvider),
+          credential: _ref.read(hostCredentialProvider),
+          developerBuild: _ref.read(isDeveloperBuildProvider),
         ),
+        tailscaleInbound: setup.tailscaleInbound,
       );
     }
     if (!wanted()) return;
@@ -65,7 +61,7 @@ final class _HarmonyRun extends _ListenerRun {
     if (!wanted()) return;
     if (options.enable) {
       if (!host.tunnelActive) {
-        await _startVpn(options, () => _ref.read(setupParamsProvider), wanted);
+        await _startVpn(options, wanted);
       }
       if (!host.tunnelActive) return;
       await bootGuard.setVpnActive(true);
@@ -85,19 +81,16 @@ final class _HarmonyRun extends _ListenerRun {
     }
   }
 
-  @override
   DateTime get startTime => host.harmonyState.runningSince ?? clock.now();
 
-  @override
-  void claim(_RunRequest run) {
+  void claim(RunRequest run) {
     final state = host.harmonyState;
     final suspended = _ref.read(suspendProvider);
     state.select(run.running, suspended: suspended);
   }
 
-  @override
   Future<bool> deliverListener(
-    _RunRequest run,
+    RunRequest run,
     bool listen,
     bool Function() wanted,
   ) async {
@@ -115,12 +108,11 @@ final class _HarmonyRun extends _ListenerRun {
     }
   }
 
-  @override
-  Future<void> restart(_RunRequest run, VpnRestartTarget target) =>
-      _setup._listenerScheduler.run(() async {
+  Future<void> restart(RunRequest run, VpnRestartTarget target) =>
+      _setup._runs.listener.run(() async {
         final state = host.harmonyState;
         bool wanted() =>
-            _setup._isCurrent(run) &&
+            _setup._runs.isCurrent(run) &&
             run.running &&
             !_ref.read(suspendProvider) &&
             _ref.read(vpnOptionsProvider).value == target.options;
@@ -128,7 +120,7 @@ final class _HarmonyRun extends _ListenerRun {
             wanted() &&
             host.frames.generation == target.id.generation &&
             state.settled &&
-            _setup._preparing == null;
+            _setup._runs.preparing == null;
         if (!current()) return;
         await host.refreshHarmony();
         if (!current() ||
@@ -146,7 +138,7 @@ final class _HarmonyRun extends _ListenerRun {
           await _listen(true, wanted);
           if (wanted()) _setup._confirm(startTime);
         } finally {
-          if (_setup._isCurrent(run) &&
+          if (_setup._runs.isCurrent(run) &&
               state.runningSince == null &&
               !_ref.read(suspendProvider)) {
             _setup._confirm(null);

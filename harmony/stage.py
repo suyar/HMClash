@@ -13,6 +13,10 @@ APP = BUILD / 'app'
 APP_PICKER_PERMISSION = 'ohos.permission.USE_FRAUD_APP_PICKER'
 
 
+NATIVE_LIBS = ('libconcord.so', 'libconcord_tsnet.so', 'libhmcore.so', 'libhmvpn.so',
+               'libnative.so', 'libsqlite3.so')
+
+
 def entry_manifest(source, app_picker):
     data = json.loads(source)
     permissions = data['module']['requestPermissions']
@@ -63,8 +67,8 @@ def stage(*, app_picker=False):
     inventory = BUILD / 'stage-files.json'
     previous = json.loads(inventory.read_text(encoding='utf8')) if inventory.exists() else {}
     current = {}
-    for folder in ['lib', 'assets', 'arb', 'plugins/dynamic_color', 'plugins/code_forge',
-                   'plugins/rust_api/lib', 'plugins/rust_api/hook', 'plugins/setup',
+    for folder in ['lib', 'assets', 'arb', 'shaders', 'plugins/dynamic_color', 'plugins/code_forge',
+                   'plugins/native/lib', 'plugins/native/hook', 'plugins/setup',
                    'ohos']:
         for file in (ROOT / folder).rglob('*'):
             rel = file.relative_to(ROOT)
@@ -119,11 +123,18 @@ def stage(*, app_picker=False):
                 raise ValueError(f'Review locally changed staged file {name}')
             dest.unlink()
     inventory.write_text(json.dumps(current, sort_keys=True), encoding='utf8')
-    for name in ['pubspec.lock', 'l10n.yaml', 'plugins/rust_api/pubspec.yaml',
+    for name in ['pubspec.lock', 'l10n.yaml', 'plugins/native/pubspec.yaml',
                  'concord/assets/ca-certificates.crt']:
         copy(ROOT / name, APP / name)
     libs = Path('ohos/entry/libs/arm64-v8a')
-    for name in ['libconcord.so', 'libconcord_tsnet.so', 'libhmcore.so', 'libhmvpn.so', 'librust_api.so', 'libsqlite3.so']:
+    for legacy in (APP / libs).glob('*.so'):
+        if legacy.name in NATIVE_LIBS:
+            continue
+        original = ROOT / libs / legacy.name
+        if legacy.is_symlink() or not original.is_file() or original.read_bytes() != legacy.read_bytes():
+            raise ValueError('Review unexpected native library in staging: ' + legacy.name)
+        legacy.unlink()
+    for name in NATIVE_LIBS:
         copy(ROOT / libs / name, APP / libs / name)
     spec = (ROOT / 'pubspec.yaml').read_text(encoding='utf8')
     if len(re.findall(r'^      build_assets: (?:true|false)$', spec, re.M)) != 2:

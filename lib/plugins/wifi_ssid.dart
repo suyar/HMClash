@@ -2,9 +2,9 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/plugins/harmony.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:rust_api/rust_api.dart' as rust;
+import 'package:native/native.dart' as rust;
 
-export 'package:rust_api/rust_api.dart' show WifiSsidPermission;
+export 'package:native/native.dart' show WifiSsidPermission;
 
 abstract interface class WifiSsidHost {
   Future<String?> getSsid();

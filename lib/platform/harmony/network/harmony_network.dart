@@ -5,7 +5,7 @@ import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/platform/harmony/bridge/harmony_bridge.dart';
 import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:flutter/services.dart';
-import 'package:rust_api/rust_api.dart' show NetworkState;
+import 'package:native/native.dart' show NetworkState;
 
 String harmonyDnsServers(Iterable<String> values) {
   final servers = <String>{};

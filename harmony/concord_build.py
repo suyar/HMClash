@@ -67,22 +67,12 @@ def prepare_concord(root):
             raise RuntimeError('Expected an empty disposable Concord build directory')
         subprocess.run(['git', 'checkout-index', '--all', '--prefix=' + dest.as_posix() + '/'], cwd=source, check=True)
         stamp.write_bytes(revision)
-    for path in (source / 'crates/tun/src').rglob('*.rs'):
-        content = path.read_text('utf8')
-        updated = content.replace('target_os = "android"', 'any(target_os = "android", target_env = "ohos")')
-        updated = updated.replace('target_os = "linux"', 'all(target_os = "linux", not(target_env = "ohos"))')
-        if updated != content:
-            output = dest / path.relative_to(source)
-            if output.read_text('utf8') != updated:
-                output.write_text(updated, encoding='utf8', newline='\n')
-    epoll = Path('vendor/mio/src/sys/unix/selector/epoll.rs')
-    data = (source / epoll).read_text('utf8')
-    guard = '#[cfg(target_os = "linux")]'
-    if data.count(guard) != 2:
-        raise ValueError('Review the Concord timer backend')
-    data = data.replace(guard, '#[cfg(all(target_os = "linux", not(target_env = "ohos")))]')
-    if (dest / epoll).read_text('utf8') != data:
-        (dest / epoll).write_text(data, encoding='utf8', newline='\n')
+    for path, marker in {
+        'crates/tun/src/device/mod.rs': 'target_env = "ohos"',
+        'vendor/mio/src/sys/unix/selector/epoll.rs': 'not(target_env = "ohos")',
+    }.items():
+        if marker not in (source / path).read_text('utf8'):
+            raise ValueError(f'Review upstream OHOS support in {path}')
     reconcile = Path('crates/engine/src/engine/reconcile.rs')
     data = dns_handoff((source / reconcile).read_text('utf8'))
     if (dest / reconcile).read_text('utf8') != data:

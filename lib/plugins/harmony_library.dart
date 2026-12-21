@@ -15,6 +15,12 @@ class HarmonyLibrary implements ConcordLibrary {
   @override
   bool initialize() => true;
 
+  @override
+  int get vmPostCObjectAddress => NativeApi.postCObject.address;
+
+  @override
+  bool vmAcceptsNativePost(SendPort port) => postNullFromNative(port);
+
   late final bool _localReady = _startLocal();
 
   bool _startLocal() {

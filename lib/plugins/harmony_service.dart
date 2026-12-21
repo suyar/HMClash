@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/core/api/channels/ffi_channel.dart';
 import 'package:fl_clash/core/api/frame_channel.dart';
+import 'package:fl_clash/core/api/hosted_setup.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/harmony_library.dart';
 import 'package:fl_clash/plugins/harmony_service_state.dart';
@@ -12,7 +13,7 @@ import 'package:fl_clash/platform/contracts/mobile_service.dart';
 final harmonyService = HarmonyService._();
 
 final class HarmonyService
-    implements MobileService, ProfileSession<SetupParams> {
+    implements MobileService, ProfileSession<HostedSetup> {
   HarmonyService._();
 
   @override
@@ -44,7 +45,7 @@ final class HarmonyService
   bool get initialized => harmonyHosted;
 
   @override
-  SetupParams? appliedSetup;
+  HostedSetup? appliedSetup;
   HarmonyServiceState get harmonyState => _vpn.state;
   VpnOptions? get runningOptions => _vpn.state.options;
   Future<void> awaitHarmony() => _vpn.waitUntilSettled();

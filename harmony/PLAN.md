@@ -1,6 +1,6 @@
 # HMClash 鸿蒙移植与回归计划
 
-目标是保留 [FlClash v0.9.6](https://github.com/concord-net/FlClash/releases/tag/v0.9.6) 的 Flutter 页面、prism_ui 组件、状态管理、数据迁移、Rust 编辑器和 Concord 协议。鸿蒙实现的依据限于上游源码、[华为 Flutter 方案](https://developer.huawei.com/consumer/cn/doc/guidebook/solution-0000002784651007/)、DevEco SDK 声明和真机观测。每次升级重新执行以下清单。开发包专用标识为 `com.follow.hmclash`，禁止替换其他包或自动卸载。
+目标是保留 [FlClash v0.9.7](https://github.com/concord-net/FlClash/releases/tag/v0.9.7) 的 Flutter 页面、prism_ui 组件、状态管理、数据迁移、Rust 编辑器和 Concord 协议。鸿蒙实现的依据限于上游源码、[华为 Flutter 方案](https://developer.huawei.com/consumer/cn/doc/guidebook/solution-0000002784651007/)、DevEco SDK 声明和真机观测。每次升级重新执行以下清单。开发包专用标识为 `com.follow.hmclash`，禁止替换其他包或自动卸载。
 
 单核心架构的试验记录和迁移条件见[鸿蒙单核心托管可行性](CORE_HOST.md)。涉及扩展生命周期的变更需分别核验核心就绪、代理监听、VPN 隧道和 UI 会话。
 
@@ -59,7 +59,7 @@ python harmony/build.py --signed --reuse-native --ipc-test
 python harmony/device.py --require-ipc
 ```
 
-默认 SAFE_MODE 跳过代理监听与网络接管，应用仍会执行上游网络探测和更新检查。调试启动检查四条并发 Core 响应。`--ipc-test` 额外在应用沙箱启动单进程 Unix 套接字，检查八条独立请求。首次启动需用户自行阅读并处理声明。锁屏时先由机主解锁，再执行 `python harmony/device.py --launch-only`。重启验收需确认 PID 已切换，热启动不重复计算冷启动结果。
+默认 DEVELOPER 跳过代理监听与网络接管，应用仍会执行上游网络探测和更新检查。调试启动检查四条并发 Core 响应。`--ipc-test` 额外在应用沙箱启动单进程 Unix 套接字，检查八条独立请求。首次启动需用户自行阅读并处理声明。锁屏时先由机主解锁，再执行 `python harmony/device.py --launch-only`。重启验收需确认 PID 已切换，热启动不重复计算冷启动结果。
 
 ## 真机专项构建
 

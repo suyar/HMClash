@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import 'sources.dart';
 
-const _platformLibraries = ['rust_api/tray.dart', 'rust_api/window.dart'];
+const _platformLibraries = ['native/tray.dart', 'native/window.dart'];
 
 const _platformModules = [
   'lib/common/tray.dart',

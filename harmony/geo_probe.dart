@@ -291,8 +291,15 @@ Future<void> _exercise(Directory home, HttpServer server) async {
   });
   File file(String name) => File('${home.path}/$name');
   await file('GEOSITE.dat').writeAsBytes(_fixture('OLD'));
-  Future<String?> validate(String path, String key) async =>
-      (await core.validateConfig(path)).firstOrNull?.message;
+  Future<String?> validate(String path, String key) async {
+    try {
+      await core.previewProfile(Recipe(source: path), document: true);
+      return null;
+    } on CoreMethodException catch (error) {
+      if (error.kind != 'rejected') rethrow;
+      return error.message;
+    }
+  }
 
   final link = '$url/subscription';
   final scanned = profileUrlFromQrCodes([
@@ -339,6 +346,18 @@ Future<void> _exercise(Directory home, HttpServer server) async {
       }),
     );
     await core.applyConfig(
+      profile: ComposeProfile(Recipe(source: file('config.yaml').path)),
+      selection: const {},
+      host: const HostSettings(
+        externalController: '',
+        secret: '',
+        externalControllerCors: ControllerCorsArg(
+          allowOrigins: [],
+          allowPrivateNetwork: false,
+        ),
+        hostCredential: '',
+      ),
+      tailscaleInbound: const TailscaleInbound().toJson(),
       options: const CoreOptionsArg(testUrl: 'https://example.test'),
     );
   }

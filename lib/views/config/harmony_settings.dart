@@ -116,7 +116,7 @@ class HarmonyExcludeWifi extends ConsumerWidget {
   const HarmonyExcludeWifi({super.key});
 
   Future<void> _excludeCurrentWifi(BuildContext context, WidgetRef ref) async {
-    if (ref.read(safeModeProvider)) return;
+    if (ref.read(isDeveloperBuildProvider)) return;
     final l = context.appLocalizations;
     try {
       final permission = await wifiSsidManager.checkPermission();
@@ -144,20 +144,19 @@ class HarmonyExcludeWifi extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SliverPadding(
-    padding: context.listInsets.page().copyWith(
-      top: context.sectionsTopPadding,
-    ),
-    sliver: SliverToBoxAdapter(
-      child: generateSection(
-        items: [
-          ListItem(
-            title: Text(context.appLocalizations.harmonyExcludeWifi),
-            trailing: const GlyphIcon(AppGlyphs.wifi),
-            onTap: () => _excludeCurrentWifi(context, ref),
-          ),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) => SliverSections(
+    slivers: [
+      SliverToBoxAdapter(
+        child: generateSection(
+          items: [
+            ListItem(
+              title: Text(context.appLocalizations.harmonyExcludeWifi),
+              trailing: const GlyphIcon(AppGlyphs.wifi),
+              onTap: () => _excludeCurrentWifi(context, ref),
+            ),
+          ],
+        ),
       ),
-    ),
+    ],
   );
 }

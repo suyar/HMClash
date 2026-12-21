@@ -376,24 +376,18 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     final excludeSSIDs = ref.watch(excludeSSIDsProvider);
     final selectedItems = ref.watch(itemsProvider(key));
     final showWifi =
-        platformCapabilities.wifiExclusions && !ref.watch(safeModeProvider);
+        platformCapabilities.wifiExclusions &&
+        !ref.watch(isDeveloperBuildProvider);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           if (showWifi) const HarmonyExcludeWifi(),
           if (_needsLocationPermission)
-            SliverPadding(
-              padding: context.listInsets.page().copyWith(
-                top: context.sectionsTopPadding,
-              ),
-              sliver: SliverToBoxAdapter(child: _buildPrerequisites()),
+            SliverSections(
+              slivers: [SliverToBoxAdapter(child: _buildPrerequisites())],
             ),
           SliverPadding(
-            padding: context.listInsets.page().copyWith(
-              top: _needsLocationPermission || showWifi
-                  ? 0
-                  : context.sectionsTopPadding,
-            ),
+            padding: context.listInsets.page(),
             sliver: SliverToBoxAdapter(child: _buildExcludeSsidsHeader()),
           ),
           _buildExcludeSsidsList(excludeSSIDs, selectedItems),
