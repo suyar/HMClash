@@ -1,18 +1,12 @@
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/plugins/harmony.dart';
+import 'package:fl_clash/platform/harmony/network/wifi_ssid.dart';
+import 'package:fl_clash/plugins/wifi_ssid_host.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:native/native.dart' as rust;
 
+export 'package:fl_clash/plugins/wifi_ssid_host.dart';
 export 'package:native/native.dart' show WifiSsidPermission;
-
-abstract interface class WifiSsidHost {
-  Future<String?> getSsid();
-
-  Future<rust.WifiSsidPermission> checkPermission();
-
-  Future<rust.WifiSsidPermission> requestPermission();
-}
 
 class AndroidWifiSsidHost implements WifiSsidHost {
   final MethodChannel _channel;
@@ -63,27 +57,6 @@ class _RustWifiSsidHost implements WifiSsidHost {
   Future<rust.WifiSsidPermission> requestPermission() {
     return rust.requestWifiSsidPermission();
   }
-}
-
-class HarmonyWifiSsidHost implements WifiSsidHost {
-  const HarmonyWifiSsidHost();
-
-  @override
-  Future<String?> getSsid() =>
-      HarmonyHost.channel.invokeMethod<String>('wifiSsid');
-
-  @override
-  Future<rust.WifiSsidPermission> checkPermission() async {
-    final allowed = await HarmonyHost.channel.invokeMethod<bool>(
-      'wifiPermission',
-    );
-    return allowed == true
-        ? rust.WifiSsidPermission.granted
-        : rust.WifiSsidPermission.permanentlyDenied;
-  }
-
-  @override
-  Future<rust.WifiSsidPermission> requestPermission() => checkPermission();
 }
 
 class WifiSsidManager {

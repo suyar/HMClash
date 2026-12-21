@@ -160,7 +160,9 @@ ProxiesTabState proxiesTabState(Ref ref) {
 
 @riverpod
 bool isStart(Ref ref) {
-  final wanted = ref.watch(serviceViewProvider.select((s) => s.wanted));
+  final wanted = ref.watch(
+    androidServiceViewProvider.select((s) => s.last?.wanted),
+  );
   if (wanted != null) return wanted;
   return ref.watch(runTimeProvider.select((state) => state != null));
 }
@@ -283,6 +285,6 @@ String? selectedProxyName(Ref ref, String groupName) {
 
 final servicePausedProvider = Provider<bool>(
   (ref) =>
-      ref.watch(serviceViewProvider.select((s) => s.paused)) ??
+      ref.watch(androidServiceViewProvider.select((s) => s.last?.paused)) ??
       ref.watch(suspendProvider),
 );

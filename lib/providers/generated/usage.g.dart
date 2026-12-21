@@ -8,55 +8,17 @@ part of '../usage.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-
-@ProviderFor(harmonyUsageLabels)
-final harmonyUsageLabelsProvider = HarmonyUsageLabelsProvider._();
-
-final class HarmonyUsageLabelsProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<Map<String, String>>,
-          Map<String, String>,
-          FutureOr<Map<String, String>>
-        >
-    with
-        $FutureModifier<Map<String, String>>,
-        $FutureProvider<Map<String, String>> {
-  HarmonyUsageLabelsProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'harmonyUsageLabelsProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$harmonyUsageLabelsHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<Map<String, String>> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<Map<String, String>> create(Ref ref) {
-    return harmonyUsageLabels(ref);
-  }
-}
-
-String _$harmonyUsageLabelsHash() =>
-    r'75668c7697741848ed21446609e7dc5564b1999b';
+/// Only Android records an app by package name, which has a label to show.
 
 @ProviderFor(appLabel)
 final appLabelProvider = AppLabelFamily._();
 
+/// Only Android records an app by package name, which has a label to show.
+
 final class AppLabelProvider
     extends $FunctionalProvider<AsyncValue<String?>, String?, FutureOr<String?>>
     with $FutureModifier<String?>, $FutureProvider<String?> {
+  /// Only Android records an app by package name, which has a label to show.
   AppLabelProvider._({
     required AppLabelFamily super.from,
     required String super.argument,
@@ -100,7 +62,9 @@ final class AppLabelProvider
   }
 }
 
-String _$appLabelHash() => r'e73105ad4da6290c590587b281ee481ddb5c6e06';
+String _$appLabelHash() => r'78ba3331e61912d29337709a7f436c621f06ec13';
+
+/// Only Android records an app by package name, which has a label to show.
 
 final class AppLabelFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<String?>, String> {
@@ -112,6 +76,8 @@ final class AppLabelFamily extends $Family
         $allTransitiveDependencies: null,
         isAutoDispose: true,
       );
+
+  /// Only Android records an app by package name, which has a label to show.
 
   AppLabelProvider call(String name) =>
       AppLabelProvider._(argument: name, from: this);

@@ -14,7 +14,7 @@ import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/providers/usage.dart';
+import 'package:fl_clash/platform/harmony/providers.dart';
 import 'package:fl_clash/widgets/harmony_app_icon.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart' show compute;

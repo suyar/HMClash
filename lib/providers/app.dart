@@ -8,9 +8,6 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/platform/contracts/run_snapshot.dart';
-import 'package:fl_clash/platform/harmony/run_snapshot.dart';
-import 'package:fl_clash/plugins/harmony_service.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/app_icon.dart';
 import 'package:fl_clash/plugins/service.dart';
@@ -25,8 +22,7 @@ part 'generated/app.g.dart';
 bool isDeveloperBuild(Ref ref) => developerBuild;
 
 @Riverpod(keepAlive: true)
-AppIconSource? packageIconSource(Ref ref) =>
-    system.isHarmony ? null : app ?? DesktopAppIconSource();
+AppIconSource? packageIconSource(Ref ref) => app ?? DesktopAppIconSource();
 
 /// The `user:password` this app's own requests present to the Core's proxy
 /// listeners; the Core never intercepts a request that carries it.
@@ -336,27 +332,6 @@ class RunTime extends _$RunTime with AutoDisposeNotifierMixin {
 }
 
 typedef ServiceView = ({ServiceObservation? last, bool known, bool? animation});
-
-final serviceViewProvider = Provider<RunSnapshot>((ref) {
-  if (system.isHarmony) {
-    final state = harmonyService.harmonyState;
-    void changed() => ref.invalidateSelf();
-    state.addListener(changed);
-    ref.onDispose(() => state.removeListener(changed));
-    return harmonyRunSnapshot(
-      state,
-      wanted: ref.watch(runTimeProvider.select((time) => time != null)),
-    );
-  }
-  final view = ref.watch(androidServiceViewProvider);
-  final last = view.last;
-  return (
-    wanted: last?.wanted,
-    paused: last?.paused,
-    running: last == null ? null : last.run != null,
-    animation: view.animation,
-  );
-});
 
 @Riverpod(keepAlive: true)
 class AndroidServiceView extends _$AndroidServiceView {

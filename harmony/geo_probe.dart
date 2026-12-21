@@ -18,6 +18,7 @@ import 'package:fl_clash/database/migration.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/platform/harmony/providers.dart';
 import 'package:fl_clash/plugins/harmony.dart';
 import 'package:fl_clash/plugins/harmony_geo.dart';
 import 'package:fl_clash/state.dart';
@@ -405,7 +406,7 @@ Future<void> main() async {
         throw StateError('test isolation');
       }
       globalState.packageInfo = await HarmonyHost.package();
-      globalState.container = ProviderContainer();
+      globalState.container = ProviderContainer(overrides: harmonyOverrides());
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       try {
         await _exercise(home, server);

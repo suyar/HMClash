@@ -6,12 +6,32 @@ import unittest
 from concord_build import dns_handoff
 from platform_check import check_isolation, check_payload, check_source
 from release import LOCK, ROOT, review_queue
-from stage import APP_PICKER_PERMISSION, branded_locale, entry_manifest
+from stage import APP_PICKER_PERMISSION, branded_locale, entry_manifest, remove_previous_aot
 from traffic import verify_trial
 from upgrade import assess
 
 
 class PlatformTest(unittest.TestCase):
+    def test_rebuild_only_removes_previous_flutter_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory)
+            staged = app / 'ohos/entry/libs/arm64-v8a/libapp.so'
+            output = app / 'build/ohos/intermediates/flutter/defaultRelease/arm64-v8a/app.so'
+            remove_previous_aot(app)
+            staged.parent.mkdir(parents=True)
+            staged.write_bytes(b'old')
+            output.parent.mkdir(parents=True)
+            for data in (None, b'new'):
+                if data:
+                    output.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, 'Flutter AOT'):
+                    remove_previous_aot(app)
+                self.assertEqual(staged.read_bytes(), b'old')
+            output.write_bytes(b'old')
+            remove_previous_aot(app)
+            self.assertFalse(staged.exists())
+            self.assertEqual(output.read_bytes(), b'old')
+
     def test_current_sources(self):
         check_isolation(ROOT)
 
@@ -23,6 +43,10 @@ class PlatformTest(unittest.TestCase):
             ('lib/core/controller.dart', "import '../plugins/harmony_service.dart';"),
             ('lib/core/lib.dart', "import 'stub.dart' if (dart.library.io) '../plugins/service.dart';"),
             ('lib/providers/actions/harmony_run.dart', 'class _HarmonyRun extends _DesktopRun {}'),
+            ('lib/providers/state/system.dart', 'if (system.isHarmony) return null;'),
+            ('lib/providers/usage.dart', "import '../plugins/harmony_catalog.dart';"),
+            ('lib/bootstrap.dart', "import 'platform/harmony/providers.dart';\n// if (system.isHarmony) ...harmonyOverrides()"),
+            ('lib/bootstrap.dart', "import 'platform/harmony/providers.dart';\nfinal overrides = [...harmonyOverrides()];"),
         ]:
             with self.subTest(path=path), self.assertRaises(ValueError):
                 check_source(path, source)

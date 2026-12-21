@@ -60,6 +60,18 @@ def copy(source, dest):
         shutil.copy2(source, dest)
 
 
+def remove_previous_aot(app):
+    staged = app / 'ohos/entry/libs/arm64-v8a/libapp.so'
+    if not staged.exists() and not staged.is_symlink():
+        return
+    output = app / 'build/ohos/intermediates/flutter/defaultRelease/arm64-v8a/app.so'
+    if (staged.is_symlink() or not staged.resolve().is_relative_to(app.resolve()) or
+            not output.is_file() or not staged.is_file() or
+            hashlib.sha256(staged.read_bytes()).digest() != hashlib.sha256(output.read_bytes()).digest()):
+        raise ValueError('Review unexpected Flutter AOT library in staging')
+    staged.unlink()
+
+
 def stage(*, app_picker=False):
     prepare_ui()
     APP.mkdir(parents=True, exist_ok=True)
@@ -127,6 +139,7 @@ def stage(*, app_picker=False):
                  'concord/assets/ca-certificates.crt']:
         copy(ROOT / name, APP / name)
     libs = Path('ohos/entry/libs/arm64-v8a')
+    remove_previous_aot(APP)
     for legacy in (APP / libs).glob('*.so'):
         if legacy.name in NATIVE_LIBS:
             continue

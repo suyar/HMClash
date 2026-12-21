@@ -5,5 +5,6 @@ export 'core.dart';
 export 'database.dart';
 export 'on_demand.dart';
 export 'route_state.dart';
+export 'service_view.dart';
 export 'state.dart';
 export 'tailnet.dart';

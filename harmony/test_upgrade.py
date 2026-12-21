@@ -65,6 +65,18 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(report['changes'][0]['paths'], ['lib/database/old.dart', 'moved.dart'])
         self.assertTrue(report['checks'])
 
+    def test_unmodified_upstream_provider_still_requires_adapter_review(self):
+        self.git('switch', '-q', '-c', 'incoming')
+        self.put('lib/providers/state/system.dart', 'vpn options')
+        target = self.commit('incoming')
+        self.git('switch', '-q', 'ohos')
+        self.put('lib/platform/harmony/providers.dart', 'overrides')
+        self.commit('local')
+        report = self.preview(target)
+        self.assertFalse(report['has_conflicts'] or report['overlap_count'])
+        self.assertEqual(report['changes'][0]['risk'], 'high')
+        self.assertTrue(any('harmony_providers_test.dart' in check for check in report['checks']))
+
     def test_overlap_alone_is_not_a_conflict(self):
         self.git('switch', '-q', '-c', 'incoming')
         self.put(self.shared, 'same')

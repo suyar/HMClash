@@ -5,6 +5,8 @@ import os
 import subprocess
 import tempfile
 
+from platform_check import SHARED_PROVIDERS
+
 
 def git(repo, *args):
     return subprocess.check_output(['git', '--no-optional-locks', *args], cwd=repo).decode('utf8')
@@ -53,6 +55,8 @@ def simulate(repo, head, target):
 
 # Review both ends of a rename. A clean merge can still change a platform contract.
 RULES = (
+    ('high', '鸿蒙 Provider 适配', (*SHARED_PROVIDERS, 'lib/bootstrap.dart', 'lib/providers/service_view.dart'),
+     '对照 lib/platform/harmony/providers.dart 检查启动注册、VPN 参数、暂停与运行快照、应用标签和图标，运行 test/providers/harmony_providers_test.dart。'),
     ('high', '核心和隧道', ('concord', 'lib/core/', 'lib/manager/core', 'lib/manager/vpn',
                        'lib/providers/actions/setup', 'lib/providers/actions/core', 'lib/plugins/service',
                        'android/service/', 'android/core/', 'ohos/', 'harmony/', 'lib/platform/',

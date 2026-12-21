@@ -332,16 +332,14 @@ Future<List<String>> vpnRouteAddress(Ref ref) async {
 
 @Riverpod(keepAlive: true)
 Future<VpnOptions> vpnOptions(Ref ref) async {
-  final networkSetting = !platformCapabilities.vpnSystemProxy
-      ? null
-      : ref.watch(
-          networkSettingProvider.select(
-            (state) => (
-              bypassDomain: state.bypassDomain,
-              authenticated: state.authentication.credentials.isNotEmpty,
-            ),
-          ),
-        );
+  final networkSetting = ref.watch(
+    networkSettingProvider.select(
+      (state) => (
+        bypassDomain: state.bypassDomain,
+        authenticated: state.authentication.credentials.isNotEmpty,
+      ),
+    ),
+  );
   final clashConfig = ref.watch(
     patchClashConfigProvider.select(
       (state) => (tun: state.tun, mixedPort: state.mixedPort),
@@ -350,30 +348,26 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
   final vpnSetting = ref.watch(vpnSettingProvider);
   final developerBuild = ref.watch(isDeveloperBuildProvider);
   final routeAddress = ref.watch(vpnRouteAddressProvider.future);
-  final modules = !platformCapabilities.vpnSystemProxy
-      ? null
-      : ref.watch(mitmModuleNetworkProvider.future);
+  final modules = ref.watch(mitmModuleNetworkProvider.future);
   final tun = clashConfig.tun;
   return VpnOptions(
     enable: vpnSetting.enable && !developerBuild,
     // VpnService.setHttpProxy cannot carry credentials, so an authenticated
     // mixed port is left to TUN instead of declared as the system proxy.
     systemProxy:
-        networkSetting != null &&
         vpnSetting.systemProxy &&
         !networkSetting.authenticated &&
         !developerBuild,
     port: clashConfig.mixedPort,
     ipv6: vpnSetting.ipv6,
     dnsHijacking: vpnSetting.dnsHijacking,
-    inet4Address: system.isHarmony ? '' : vpnSetting.inet4Address,
-    inet6Address: system.isHarmony ? '' : vpnSetting.inet6Address,
+    inet4Address: vpnSetting.inet4Address,
+    inet6Address: vpnSetting.inet6Address,
     accessControlProps: vpnSetting.accessControlProps,
-    allowBypass: platformCapabilities.allowBypass && vpnSetting.allowBypass,
-    bypassDomain: networkSetting == null || modules == null
-        ? const []
-        : (await modules).bypassDomain?.applyTo(networkSetting.bypassDomain) ??
-              networkSetting.bypassDomain,
+    allowBypass: vpnSetting.allowBypass,
+    bypassDomain:
+        (await modules).bypassDomain?.applyTo(networkSetting.bypassDomain) ??
+        networkSetting.bypassDomain,
     routeAddress: await routeAddress,
     mtu: tun.mtu,
     congestionController: tun.congestionController,

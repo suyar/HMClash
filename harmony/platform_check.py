@@ -17,6 +17,10 @@ ANDROID_USE = re.compile(
 
 CONTRACTS = 'lib/platform/contracts/'
 BRIDGE = 'lib/platform/harmony/bridge/'
+SHARED_PROVIDERS = (
+    'lib/providers/app.dart', 'lib/providers/state.dart', 'lib/providers/state/proxies.dart',
+    'lib/providers/state/system.dart', 'lib/providers/usage.dart',
+)
 DIRECTIVE = re.compile(r"""\b(?:import|export|part(?!\s+of\b))\s+(['"][^;]+;)""")
 
 
@@ -33,6 +37,14 @@ def check_source(path, source):
     source = re.sub(r'(?m)^\s*//[^\n]*|/\*.*?\*/', '', source, flags=re.S)
     file = PurePosixPath(path)
     deps = set(dependencies(path, source))
+    if path == 'lib/bootstrap.dart' and (
+            'lib/platform/harmony/providers.dart' not in deps or
+            not re.search(r'\bif\s*\(\s*system\.isHarmony\s*\)\s*\.\.\.harmonyOverrides\s*\(', source)):
+        raise ValueError('Review HarmonyOS provider registration in bootstrap')
+    if path in SHARED_PROVIDERS:
+        if any(dep.startswith(('lib/platform/harmony/', 'lib/plugins/harmony')) for dep in deps) or re.search(
+                r'\b(?:isHarmony|Harmony[A-Z]\w*|harmony[A-Z]\w*)\b', source):
+            raise ValueError(f'HarmonyOS binding in shared provider: {path}')
     harmony = (path.startswith('lib/platform/harmony/') or file.name.startswith('harmony_')
                or file.name in {'harmony.dart', 'tile_manager.dart'})
     if harmony:

@@ -25,6 +25,8 @@
 
 | 修改位置 | 约束 |
 | --- | --- |
+| [鸿蒙 Provider](../lib/platform/harmony/providers.dart) | 仅在鸿蒙创建应用容器时注册。沿用上游路由计算、分应用名单和 VPN 设置，忽略系统代理、旁路和自定义接口地址。应用名称随目录更新，应用图标由鸿蒙组件解析。 |
+| [Wi-Fi](../lib/platform/harmony/network/wifi_ssid.dart) | 共享管理器选择平台实现。鸿蒙通过自己的通道读取 SSID 与授权状态。 |
 | [原生通道](../lib/platform/harmony/bridge/harmony_bridge.dart) | 保持单一通道。启动探测和网络事件由上层调用核心，通道本身不得导入服务或控制器。 |
 | [启停调度](../lib/providers/actions/setup_run.dart) | 鸿蒙与桌面共用串行调度和过期请求检查。[鸿蒙策略](../lib/providers/actions/harmony_run.dart) 独立处理恢复、挂载、暂停和重启。Android 的命令序号和回执只在 Android 策略中处理。 |
 | [运行快照](../lib/platform/harmony/run_snapshot.dart) | 请求状态跟随应用运行时钟，实际运行取自已确认的隧道或普通代理。重连期间保留已确认状态，未取得快照时允许界面回退到运行时钟。 |
@@ -32,6 +34,8 @@
 | [平台能力](../lib/platform/contracts/capabilities.dart) | 设置项与有效配置共用开关和 MTU 上限。签名、授权和接口可用性仍须在设备上判断。 |
 
 合并上游后运行 `python harmony/release.py verify`。检查覆盖平台接口和通道的本地依赖、循环引用、共享核心直连具体服务以及鸿蒙策略继承其他平台的情况。新增接口时同步补充 [边界测试](test_release.py)，并核对 [升级风险分类](upgrade.py)。
+
+上游调整应用状态、用量标签或 VPN 参数时，即使 Git 未报告冲突，也要对照 [鸿蒙 Provider 测试](../test/providers/harmony_providers_test.dart) 复核注册和参数差异。新增的通用参数应同步传入，平台特有参数需明确支持范围。用代码生成工具更新生成文件，保留上游共享 Provider 的实现。
 
 仪表盘和代理页在鸿蒙使用实际运行时长、暂停状态和核心回报，不订阅 Android 服务。流量统计优先显示本机目录名称，其次使用系统选择器保存的名称，缺少名称时显示包名。Android 的系统代理、允许绕过 VPN 和代理绕过域名不会进入鸿蒙隧道设置。保留 Android 工程便于后续合并及核对上游行为。
 
